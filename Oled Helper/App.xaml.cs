@@ -1,0 +1,102 @@
+using System.Windows;
+using OledHelper.Abstractions;
+using OledHelper.Infrastructure;
+using OledHelper.Models;
+using OledHelper.Rendering;
+using OledHelper.UI;
+
+namespace OledHelper;
+
+/// <summary>
+/// Background host application coordinating the system tray, settings UI, and native DirectComposition overlay engine.
+/// </summary>
+public partial class App : Application
+{
+    private IConfigStore? _configStore;
+    private IDisplayMonitorService? _monitorService;
+    private OverlayEngine? _overlayEngine;
+    private TrayIconManager? _trayIconManager;
+    private SettingsWindow? _settingsWindow;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _configStore = new JsonConfigStore();
+        AppConfig config = _configStore.Load();
+        var profileRepository = new SingleProfileRepositoryAdapter(_configStore, config);
+
+        _monitorService = new DisplayMonitorService();
+        DimmingProfile activeProfile = profileRepository.GetActive();
+        MonitorDescriptor targetMonitor = _monitorService.ResolveTargetMonitor(activeProfile.TargetMonitorDeviceName);
+
+        var maskSource = new WicMaskSource();
+        var hotkeyService = new GlobalHotkeyService();
+        var overlayWindow = new Win32OverlayWindow(targetMonitor);
+        var renderer = new DCompOverlayRenderer();
+
+        _overlayEngine = new OverlayEngine(
+            Dispatcher,
+            _monitorService,
+            maskSource,
+            profileRepository,
+            overlayWindow,
+            renderer,
+            hotkeyService);
+
+        _overlayEngine.Initialize();
+
+        _trayIconManager = new TrayIconManager(
+            _overlayEngine,
+            OpenSettingsWindow,
+            ExitApplication);
+
+        // Open Settings automatically on first launch when no mask image has been configured yet.
+        if (string.IsNullOrWhiteSpace(activeProfile.MaskFilePath) ||
+            e.Args.Contains("--settings", StringComparer.OrdinalIgnoreCase))
+        {
+            OpenSettingsWindow();
+        }
+    }
+
+    private void OpenSettingsWindow()
+    {
+        if (_overlayEngine is null || _monitorService is null || _configStore is null)
+        {
+            return;
+        }
+
+        if (_settingsWindow is { IsLoaded: true })
+        {
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+            {
+                _settingsWindow.WindowState = WindowState.Normal;
+            }
+            _settingsWindow.Activate();
+            return;
+        }
+
+        var viewModel = new SettingsViewModel(_overlayEngine, _monitorService, _configStore);
+        _settingsWindow = new SettingsWindow(viewModel);
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
+        _settingsWindow.Activate();
+    }
+
+    private void ExitApplication()
+    {
+        _settingsWindow?.Close();
+        Shutdown(0);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _trayIconManager?.Dispose();
+        _trayIconManager = null;
+
+        _overlayEngine?.Dispose();
+        _overlayEngine = null;
+
+        base.OnExit(e);
+    }
+}
