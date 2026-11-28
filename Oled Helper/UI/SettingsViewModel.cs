@@ -427,8 +427,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         get
         {
             string modePart = IsEditMode
-                ? "Left-drag to move selected layer • Right-click to choose layer"
-                : "Read-only Baked View — Click 'Edit Overlay' in Settings to drag layers";
+                ? "Left-drag to move • Right-click to choose layer • Ctrl+Wheel to zoom"
+                : "Read-only Baked View (Ctrl+Wheel to zoom) — Click 'Edit Overlay' to drag layers";
 
             return IsOverlayEnabled
                 ? modePart

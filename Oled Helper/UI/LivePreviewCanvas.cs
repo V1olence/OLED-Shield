@@ -71,6 +71,14 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
     private int _dragOrigOffsetX;
     private int _dragOrigOffsetY;
 
+    private double _zoom = 1.0;
+    private double _panX;
+    private double _panY;
+    private bool _isPanning;
+    private Point _panStartMouseCanvas;
+    private double _panStartX;
+    private double _panStartY;
+
     public LivePreviewCanvas()
     {
         ClipToBounds = true;
@@ -78,6 +86,78 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
 
     public bool HasLoadedBackgroundInMemory => _loadedBackgroundBitmap is not null;
     public int LastRenderedLayerCount { get; private set; }
+    public event EventHandler? ViewportChanged;
+
+    public readonly record struct PreviewScrollState(
+        bool IsZoomed,
+        double ScrollOffsetX,
+        double MaxScrollX,
+        double ViewportWidth,
+        double ScrollOffsetY,
+        double MaxScrollY,
+        double ViewportHeight);
+
+    public PreviewScrollState GetScrollState()
+    {
+        double canvasW = ActualWidth;
+        double canvasH = ActualHeight;
+        if (canvasW < 8 || canvasH < 8 || _zoom <= 1.01)
+        {
+            return new PreviewScrollState(false, 0, 0, Math.Max(1, canvasW), 0, 0, Math.Max(1, canvasH));
+        }
+
+        int monW = Math.Max(1, _viewModel?.ActiveMonitorWidth ?? 3840);
+        int monH = Math.Max(1, _viewModel?.ActiveMonitorHeight ?? 2160);
+        Rect vp = ComputeZoomedViewport(monW, monH, canvasW, canvasH);
+
+        double maxX = Math.Max(0.0, vp.Width - canvasW);
+        double maxY = Math.Max(0.0, vp.Height - canvasH);
+        double offsetX = maxX > 0.0 ? Math.Clamp(-vp.Left, 0.0, maxX) : 0.0;
+        double offsetY = maxY > 0.0 ? Math.Clamp(-vp.Top, 0.0, maxY) : 0.0;
+
+        return new PreviewScrollState(true, offsetX, maxX, canvasW, offsetY, maxY, canvasH);
+    }
+
+    public void SetScrollOffset(double? scrollOffsetX, double? scrollOffsetY)
+    {
+        double canvasW = ActualWidth;
+        double canvasH = ActualHeight;
+        if (canvasW < 8 || canvasH < 8 || _zoom <= 1.01)
+        {
+            return;
+        }
+
+        int monW = Math.Max(1, _viewModel?.ActiveMonitorWidth ?? 3840);
+        int monH = Math.Max(1, _viewModel?.ActiveMonitorHeight ?? 2160);
+        Rect baseVp = ComputeAspectFitRect(monW, monH, canvasW, canvasH);
+
+        if (scrollOffsetX.HasValue)
+        {
+            _panX = (-scrollOffsetX.Value) - baseVp.Left;
+        }
+        if (scrollOffsetY.HasValue)
+        {
+            _panY = (-scrollOffsetY.Value) - baseVp.Top;
+        }
+
+        _ = ComputeZoomedViewport(monW, monH, canvasW, canvasH);
+        InvalidateVisual();
+    }
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        if (_zoom > 1.01)
+        {
+            int monW = Math.Max(1, _viewModel?.ActiveMonitorWidth ?? 3840);
+            int monH = Math.Max(1, _viewModel?.ActiveMonitorHeight ?? 2160);
+            if (ActualWidth >= 8 && ActualHeight >= 8)
+            {
+                _ = ComputeZoomedViewport(monW, monH, ActualWidth, ActualHeight);
+            }
+            ViewportChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     public void AttachViewModel(SettingsViewModel viewModel)
     {
@@ -107,10 +187,18 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
         int monW = Math.Max(1, _viewModel?.ActiveMonitorWidth ?? 3840);
         int monH = Math.Max(1, _viewModel?.ActiveMonitorHeight ?? 2160);
 
-        Rect viewport = ComputeAspectFitRect(monW, monH, canvasW, canvasH);
+        // Ensure full canvas area is hit-testable for mouse wheel zoom even in letterbox margins.
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, canvasW, canvasH));
+
+        Rect viewport = ComputeZoomedViewport(monW, monH, canvasW, canvasH);
+        Rect visibleViewport = Rect.Intersect(viewport, new Rect(0, 0, canvasW, canvasH));
+        if (visibleViewport.IsEmpty)
+        {
+            visibleViewport = new Rect(0, 0, canvasW, canvasH);
+        }
         double scale = viewport.Width / monW;
 
-        dc.PushClip(new RectangleGeometry(viewport));
+        dc.PushClip(new RectangleGeometry(visibleViewport));
 
         BitmapSource? customBg = ResolveCustomBackgroundBitmap();
         if (customBg is not null)
@@ -255,7 +343,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
                             dc.DrawRectangle(null, FeatherGuidePen, InflateRect(rect, effSizePx * scale));
                         }
                         dc.DrawRectangle(null, SelectedLayerPen, rect);
-                        DrawCoordinateTag(dc, viewport, rect, $"{layer.Name} ({layer.OffsetX}, {layer.OffsetY})");
+                        DrawCoordinateTag(dc, visibleViewport, rect, $"{layer.Name} ({layer.OffsetX}, {layer.OffsetY})");
                     }
                     else
                     {
@@ -266,7 +354,12 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
         }
 
         dc.Pop();
-        dc.DrawRectangle(null, MonitorBorderPen, viewport);
+        dc.DrawRectangle(null, MonitorBorderPen, visibleViewport);
+
+        if (_zoom > 1.01)
+        {
+            DrawZoomBadge(dc, visibleViewport, $"{_zoom:0.0}×");
+        }
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
@@ -300,18 +393,132 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
         e.Handled = true;
     }
 
-    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
-        base.OnMouseRightButtonUp(e);
-        if (_viewModel is not { IsEditMode: true })
+        base.OnMouseWheel(e);
+
+        if (!IsMouseOver)
         {
             return;
         }
 
-        List<LayerItemViewModel> enabledLayers = _viewModel.DisplayLayers
-            .Where(l => l.IsEnabled)
-            .ToList();
-        if (enabledLayers.Count == 0)
+        double canvasW = ActualWidth;
+        double canvasH = ActualHeight;
+        if (canvasW < 8 || canvasH < 8)
+        {
+            return;
+        }
+
+        Point pos = e.GetPosition(this);
+        if (pos.X < 0 || pos.Y < 0 || pos.X > canvasW || pos.Y > canvasH)
+        {
+            return;
+        }
+
+        int monW = Math.Max(1, _viewModel?.ActiveMonitorWidth ?? 3840);
+        int monH = Math.Max(1, _viewModel?.ActiveMonitorHeight ?? 2160);
+        ModifierKeys mods = Keyboard.Modifiers;
+
+        // Ctrl + Wheel: cursor-centered zoom (1.0x .. 12.0x)
+        if ((mods & ModifierKeys.Control) != 0)
+        {
+            Rect oldVp = ComputeZoomedViewport(monW, monH, canvasW, canvasH);
+            double oldScale = Math.Max(0.0001, oldVp.Width / monW);
+            double monX = (pos.X - oldVp.Left) / oldScale;
+            double monY = (pos.Y - oldVp.Top) / oldScale;
+
+            double factor = e.Delta > 0 ? 1.20 : (1.0 / 1.20);
+            double newZoom = Math.Clamp(_zoom * factor, 1.0, 12.0);
+            if (newZoom < 1.02)
+            {
+                newZoom = 1.0;
+            }
+
+            Rect baseVp = ComputeAspectFitRect(monW, monH, canvasW, canvasH);
+            double newScale = (baseVp.Width * newZoom) / monW;
+            double newLeft = pos.X - (monX * newScale);
+            double newTop = pos.Y - (monY * newScale);
+
+            _zoom = newZoom;
+            _panX = newLeft - baseVp.Left;
+            _panY = newTop - baseVp.Top;
+
+            _ = ComputeZoomedViewport(monW, monH, canvasW, canvasH);
+            InvalidateVisual();
+            ViewportChanged?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
+
+        if (_zoom <= 1.01)
+        {
+            return;
+        }
+
+        double notches = e.Delta / 120.0;
+
+        // Alt + Wheel: horizontal scroll
+        if ((mods & ModifierKeys.Alt) != 0)
+        {
+            double stepX = Math.Max(40.0, canvasW * 0.14) * notches;
+            _panX += stepX;
+            _ = ComputeZoomedViewport(monW, monH, canvasW, canvasH);
+            InvalidateVisual();
+            ViewportChanged?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
+
+        // Plain Wheel (no modifiers): vertical scroll
+        if (mods == ModifierKeys.None)
+        {
+            double stepY = Math.Max(40.0, canvasH * 0.14) * notches;
+            _panY += stepY;
+            _ = ComputeZoomedViewport(monW, monH, canvasW, canvasH);
+            InvalidateVisual();
+            ViewportChanged?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.ChangedButton == MouseButton.Middle && _zoom > 1.01)
+        {
+            _isPanning = true;
+            _panStartMouseCanvas = e.GetPosition(this);
+            _panStartX = _panX;
+            _panStartY = _panY;
+            CaptureMouse();
+            Cursor = Cursors.ScrollAll;
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.ChangedButton == MouseButton.Middle && _isPanning)
+        {
+            EndDrag();
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonUp(e);
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        List<LayerItemViewModel> enabledLayers = _viewModel.IsEditMode
+            ? _viewModel.DisplayLayers.Where(l => l.IsEnabled).ToList()
+            : [];
+
+        if (enabledLayers.Count == 0 && _zoom <= 1.01)
         {
             return;
         }
@@ -343,6 +550,25 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
             menu.Items.Add(item);
         }
 
+        if (_zoom > 1.01)
+        {
+            if (enabledLayers.Count > 0)
+            {
+                menu.Items.Add(new Separator());
+            }
+
+            var resetZoomItem = new MenuItem { Header = "Reset Zoom (100%)" };
+            resetZoomItem.Click += (_, _) =>
+            {
+                _zoom = 1.0;
+                _panX = 0;
+                _panY = 0;
+                InvalidateVisual();
+                ViewportChanged?.Invoke(this, EventArgs.Empty);
+            };
+            menu.Items.Add(resetZoomItem);
+        }
+
         menu.PlacementTarget = this;
         menu.IsOpen = true;
         e.Handled = true;
@@ -351,13 +577,24 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+
+        if (_isPanning)
+        {
+            Point pos = e.GetPosition(this);
+            _panX = _panStartX + (pos.X - _panStartMouseCanvas.X);
+            _panY = _panStartY + (pos.Y - _panStartMouseCanvas.Y);
+            InvalidateVisual();
+            ViewportChanged?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
         if (_draggingLayer is null || _viewModel is not { IsEditMode: true })
         {
             return;
         }
 
-        Point pos = e.GetPosition(this);
-        TryMapToMonitorPixelsUnclamped(pos, out Point monPt);
+        Point dragPos = e.GetPosition(this);
+        TryMapToMonitorPixelsUnclamped(dragPos, out Point monPt);
 
         int dx = (int)Math.Round(monPt.X - _dragStartMouseMonitorPx.X);
         int dy = (int)Math.Round(monPt.Y - _dragStartMouseMonitorPx.Y);
@@ -380,9 +617,10 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
 
     private void EndDrag()
     {
-        if (_draggingLayer is not null)
+        if (_draggingLayer is not null || _isPanning)
         {
             _draggingLayer = null;
+            _isPanning = false;
             if (IsMouseCaptured)
             {
                 ReleaseMouseCapture();
@@ -461,8 +699,9 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
     {
         int monW = Math.Max(1, _viewModel?.ActiveMonitorWidth ?? 3840);
         int monH = Math.Max(1, _viewModel?.ActiveMonitorHeight ?? 2160);
-        Rect vp = ComputeAspectFitRect(monW, monH, ActualWidth, ActualHeight);
-        if (!vp.Contains(canvasPoint))
+        Rect vp = ComputeZoomedViewport(monW, monH, ActualWidth, ActualHeight);
+        Rect visibleVp = Rect.Intersect(vp, new Rect(0, 0, ActualWidth, ActualHeight));
+        if (!visibleVp.Contains(canvasPoint))
         {
             monitorPx = default;
             return false;
@@ -477,9 +716,48 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
     {
         int monW = Math.Max(1, _viewModel?.ActiveMonitorWidth ?? 3840);
         int monH = Math.Max(1, _viewModel?.ActiveMonitorHeight ?? 2160);
-        Rect vp = ComputeAspectFitRect(monW, monH, ActualWidth, ActualHeight);
+        Rect vp = ComputeZoomedViewport(monW, monH, ActualWidth, ActualHeight);
         double scale = Math.Max(0.0001, vp.Width / monW);
         monitorPx = new Point((canvasPoint.X - vp.Left) / scale, (canvasPoint.Y - vp.Top) / scale);
+    }
+
+    private Rect ComputeZoomedViewport(int monW, int monH, double canvasW, double canvasH)
+    {
+        Rect baseVp = ComputeAspectFitRect(monW, monH, canvasW, canvasH);
+        if (_zoom <= 1.0001)
+        {
+            _zoom = 1.0;
+            _panX = 0;
+            _panY = 0;
+            return baseVp;
+        }
+
+        double w = baseVp.Width * _zoom;
+        double h = baseVp.Height * _zoom;
+        double left = baseVp.Left + _panX;
+        double top = baseVp.Top + _panY;
+
+        if (w <= canvasW)
+        {
+            left = (canvasW - w) * 0.5;
+        }
+        else
+        {
+            left = Math.Clamp(left, canvasW - w, 0.0);
+        }
+
+        if (h <= canvasH)
+        {
+            top = (canvasH - h) * 0.5;
+        }
+        else
+        {
+            top = Math.Clamp(top, canvasH - h, 0.0);
+        }
+
+        _panX = left - baseVp.Left;
+        _panY = top - baseVp.Top;
+        return new Rect(left, top, w, h);
     }
 
     private (int Width, int Height, BitmapSource? Thumbnail) ResolveLayerProxy(LayerItemViewModel layer)
@@ -549,6 +827,26 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
 
         dc.DrawRoundedRectangle(TagBackgroundBrush, null, new Rect(x, y, boxW, boxH), 3, 3);
         dc.DrawText(formatted, new Point(x + 5, y + 2));
+    }
+
+    private static void DrawZoomBadge(DrawingContext dc, Rect visibleViewport, string text)
+    {
+        var formatted = new FormattedText(
+            text,
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            new Typeface("Consolas"),
+            11.0,
+            Brushes.White,
+            1.0);
+
+        double boxW = formatted.Width + 12;
+        double boxH = formatted.Height + 6;
+        double x = Math.Max(visibleViewport.Left + 6, visibleViewport.Right - boxW - 6);
+        double y = visibleViewport.Top + 6;
+
+        dc.DrawRoundedRectangle(TagBackgroundBrush, MonitorBorderPen, new Rect(x, y, boxW, boxH), 4, 4);
+        dc.DrawText(formatted, new Point(x + 6, y + 3));
     }
 
     private static Rect ComputeAspectFitRect(int srcW, int srcH, double dstW, double dstH)
