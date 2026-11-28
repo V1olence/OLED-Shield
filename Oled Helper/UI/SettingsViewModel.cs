@@ -427,7 +427,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         get
         {
             string modePart = IsEditMode
-                ? "Drag any PNG layer on the grid to align X/Y"
+                ? "Left-drag to move selected layer • Right-click to choose layer"
                 : "Read-only Baked View — Click 'Edit Overlay' in Settings to drag layers";
 
             return IsOverlayEnabled

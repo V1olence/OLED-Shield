@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -276,40 +277,75 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
             return;
         }
 
+        LayerItemViewModel? selected = _viewModel.SelectedEditLayer;
+        if (selected is null || selected.IsLocked)
+        {
+            return;
+        }
+
         Point pos = e.GetPosition(this);
         if (!TryMapToMonitorPixels(pos, out Point monPt))
         {
             return;
         }
 
-        // Hit-test top-to-bottom (index 0 = topmost layer) so clicking an overlap selects the frontmost layer.
-        IReadOnlyList<LayerItemViewModel> layers = _viewModel.DisplayLayers;
-        for (int i = 0; i < layers.Count; i++)
-        {
-            LayerItemViewModel candidate = layers[i];
-            (int lw, int lh, _) = ResolveLayerProxy(candidate);
-            if (monPt.X >= candidate.OffsetX && monPt.X <= candidate.OffsetX + lw &&
-                monPt.Y >= candidate.OffsetY && monPt.Y <= candidate.OffsetY + lh)
-            {
-                _viewModel.SelectedEditLayer = candidate;
-                if (candidate.IsLocked)
-                {
-                    InvalidateVisual();
-                    e.Handled = true;
-                    return;
-                }
+        // Left mouse button strictly drags the currently selected layer without changing selection.
+        _draggingLayer = selected;
+        _dragStartMouseMonitorPx = monPt;
+        _dragOrigOffsetX = selected.OffsetX;
+        _dragOrigOffsetY = selected.OffsetY;
+        CaptureMouse();
+        Cursor = Cursors.SizeAll;
+        InvalidateVisual();
+        e.Handled = true;
+    }
 
-                _draggingLayer = candidate;
-                _dragStartMouseMonitorPx = monPt;
-                _dragOrigOffsetX = candidate.OffsetX;
-                _dragOrigOffsetY = candidate.OffsetY;
-                CaptureMouse();
-                Cursor = Cursors.SizeAll;
-                InvalidateVisual();
-                e.Handled = true;
-                return;
-            }
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonUp(e);
+        if (_viewModel is not { IsEditMode: true })
+        {
+            return;
         }
+
+        List<LayerItemViewModel> enabledLayers = _viewModel.DisplayLayers
+            .Where(l => l.IsEnabled)
+            .ToList();
+        if (enabledLayers.Count == 0)
+        {
+            return;
+        }
+
+        var menu = new ContextMenu();
+        if (Application.Current?.TryFindResource("TrayContextMenuStyle") is Style menuStyle)
+        {
+            menu.Style = menuStyle;
+        }
+
+        foreach (LayerItemViewModel layer in enabledLayers)
+        {
+            LayerItemViewModel captured = layer;
+            string header = captured.IsLocked ? $"🔒 {captured.Name}" : captured.Name;
+            var item = new MenuItem
+            {
+                Header = header,
+                IsCheckable = true,
+                IsChecked = ReferenceEquals(captured, _viewModel.SelectedEditLayer)
+            };
+            item.Click += (_, _) =>
+            {
+                if (_viewModel is { IsEditMode: true })
+                {
+                    _viewModel.SelectedEditLayer = captured;
+                    InvalidateVisual();
+                }
+            };
+            menu.Items.Add(item);
+        }
+
+        menu.PlacementTarget = this;
+        menu.IsOpen = true;
+        e.Handled = true;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
