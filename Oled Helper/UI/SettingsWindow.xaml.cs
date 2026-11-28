@@ -20,6 +20,12 @@ public partial class SettingsWindow : Window
         _viewModel.RequestCloseLivePreview += OnRequestCloseLivePreview;
     }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        DarkWindowChrome.Apply(this);
+    }
+
     public bool IsLivePreviewWindowOpen => _livePreviewWindow is not null;
     public LivePreviewWindow? ActiveLivePreviewWindow => _livePreviewWindow;
 

@@ -21,6 +21,12 @@ public partial class LivePreviewWindow : Window
         _viewModel.PreviewInvalidated += OnPreviewInvalidated;
     }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        DarkWindowChrome.Apply(this);
+    }
+
     public LivePreviewCanvas Canvas => PreviewSurface;
 
     private void OnPreviewInvalidated(object? sender, EventArgs e)
