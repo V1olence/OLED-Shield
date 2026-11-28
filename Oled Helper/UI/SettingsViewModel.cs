@@ -92,6 +92,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         StepGlobalFeatherSizeDownCommand = new RelayCommand(() => EditGlobalFeatherSizePx -= 1);
         StepGlobalFeatherStrengthUpCommand = new RelayCommand(() => EditGlobalFeatherStrengthPercent += 1);
         StepGlobalFeatherStrengthDownCommand = new RelayCommand(() => EditGlobalFeatherStrengthPercent -= 1);
+        StepHoverFadeOutDelayUpCommand = new RelayCommand(() => EditHoverFadeOutDelayMs += 25);
+        StepHoverFadeOutDelayDownCommand = new RelayCommand(() => EditHoverFadeOutDelayMs -= 25);
+        StepHoverFadeInDelayUpCommand = new RelayCommand(() => EditHoverFadeInDelayMs += 25);
+        StepHoverFadeInDelayDownCommand = new RelayCommand(() => EditHoverFadeInDelayMs -= 25);
+        StepHoverFadeDurationUpCommand = new RelayCommand(() => EditHoverFadeDurationMs += 25);
+        StepHoverFadeDurationDownCommand = new RelayCommand(() => EditHoverFadeDurationMs -= 25);
 
         AddLayerFromFileCommand = new RelayCommand(AddLayerFromPngDialog);
         UndoEditCommand = new RelayCommand(UndoEdit, () => CanUndoEdit);
@@ -143,6 +149,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public RelayCommand StepGlobalFeatherSizeDownCommand { get; }
     public RelayCommand StepGlobalFeatherStrengthUpCommand { get; }
     public RelayCommand StepGlobalFeatherStrengthDownCommand { get; }
+    public RelayCommand StepHoverFadeOutDelayUpCommand { get; }
+    public RelayCommand StepHoverFadeOutDelayDownCommand { get; }
+    public RelayCommand StepHoverFadeInDelayUpCommand { get; }
+    public RelayCommand StepHoverFadeInDelayDownCommand { get; }
+    public RelayCommand StepHoverFadeDurationUpCommand { get; }
+    public RelayCommand StepHoverFadeDurationDownCommand { get; }
 
     public RelayCommand AddLayerFromFileCommand { get; }
     public RelayCommand UndoEditCommand { get; }
@@ -192,6 +204,19 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public string ActiveProfileFullDirectory =>
         _engine.ProfileRepository.GetProfileDirectory(ActiveProfileName);
+
+    public bool IsActiveProfileHoverModeEnabled => _engine.ActiveProfile.UseIndependentLayers;
+
+    public string ActiveProfileHoverModeTooltip
+    {
+        get
+        {
+            DimmingProfile p = _engine.ActiveProfile;
+            int outMs = p.HoverFadeOutDelayMs;
+            int inMs = p.LinkHoverDelays ? outMs : p.HoverFadeInDelayMs;
+            return $"Independent Layers — Hover Reveal Active\nOut Delay: {outMs} ms • In Delay: {inMs} ms • Fade: {p.HoverFadeDurationMs} ms";
+        }
+    }
 
     public bool IsProfilePopupOpen
     {
@@ -477,6 +502,101 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public string GlobalFeatherSizeSummaryText => $"{EditGlobalFeatherSizePx} px";
     public string GlobalFeatherStrengthSummaryText => $"{EditGlobalFeatherStrengthPercent}%";
 
+    // --- Per-Profile Independent Layers & Hover Reveal Controls ---
+
+    public bool EditUseIndependentLayers
+    {
+        get => CurrentProfileSource.UseIndependentLayers;
+        set
+        {
+            if (_engine.WorkingEditProfile is null) return;
+            if (_engine.WorkingEditProfile.UseIndependentLayers == value) return;
+            _engine.WorkingEditProfile.UseIndependentLayers = value;
+            OnPropertyChanged();
+            NotifyWorkspaceModified();
+        }
+    }
+
+    public bool EditLinkHoverDelays
+    {
+        get => CurrentProfileSource.LinkHoverDelays;
+        set
+        {
+            if (_engine.WorkingEditProfile is null) return;
+            if (_engine.WorkingEditProfile.LinkHoverDelays == value) return;
+            _engine.WorkingEditProfile.LinkHoverDelays = value;
+            if (value)
+            {
+                _engine.WorkingEditProfile.HoverFadeInDelayMs = _engine.WorkingEditProfile.HoverFadeOutDelayMs;
+                OnPropertyChanged(nameof(EditHoverFadeInDelayMs));
+            }
+            OnPropertyChanged();
+            NotifyWorkspaceModified();
+        }
+    }
+
+    public int EditHoverFadeOutDelayMs
+    {
+        get => CurrentProfileSource.HoverFadeOutDelayMs;
+        set
+        {
+            if (_engine.WorkingEditProfile is null) return;
+            int clamped = Math.Clamp(value, 0, 5000);
+            if (clamped == _engine.WorkingEditProfile.HoverFadeOutDelayMs &&
+                (!_engine.WorkingEditProfile.LinkHoverDelays || clamped == _engine.WorkingEditProfile.HoverFadeInDelayMs))
+            {
+                return;
+            }
+
+            _engine.WorkingEditProfile.HoverFadeOutDelayMs = clamped;
+            OnPropertyChanged();
+            if (_engine.WorkingEditProfile.LinkHoverDelays)
+            {
+                _engine.WorkingEditProfile.HoverFadeInDelayMs = clamped;
+                OnPropertyChanged(nameof(EditHoverFadeInDelayMs));
+            }
+            NotifyWorkspaceModified();
+        }
+    }
+
+    public int EditHoverFadeInDelayMs
+    {
+        get => CurrentProfileSource.HoverFadeInDelayMs;
+        set
+        {
+            if (_engine.WorkingEditProfile is null) return;
+            int clamped = Math.Clamp(value, 0, 5000);
+            if (clamped == _engine.WorkingEditProfile.HoverFadeInDelayMs &&
+                (!_engine.WorkingEditProfile.LinkHoverDelays || clamped == _engine.WorkingEditProfile.HoverFadeOutDelayMs))
+            {
+                return;
+            }
+
+            _engine.WorkingEditProfile.HoverFadeInDelayMs = clamped;
+            OnPropertyChanged();
+            if (_engine.WorkingEditProfile.LinkHoverDelays)
+            {
+                _engine.WorkingEditProfile.HoverFadeOutDelayMs = clamped;
+                OnPropertyChanged(nameof(EditHoverFadeOutDelayMs));
+            }
+            NotifyWorkspaceModified();
+        }
+    }
+
+    public int EditHoverFadeDurationMs
+    {
+        get => CurrentProfileSource.HoverFadeDurationMs;
+        set
+        {
+            if (_engine.WorkingEditProfile is null) return;
+            int clamped = Math.Clamp(value, 50, 3000);
+            if (clamped == _engine.WorkingEditProfile.HoverFadeDurationMs) return;
+            _engine.WorkingEditProfile.HoverFadeDurationMs = clamped;
+            OnPropertyChanged();
+            NotifyWorkspaceModified();
+        }
+    }
+
     // --- Baked Runtime Telemetry & Manifest ---
 
     public string EngineStatusText => _engine.StatusSummary;
@@ -752,7 +872,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         RaisePreviewInvalidated();
 
         FeedbackMessage = ok
-            ? $"Saved & baked profile '{ActiveProfileName}' into baked_overlay.png and unloaded editing buffers."
+            ? (_engine.ActiveProfile.UseIndependentLayers
+                ? $"Saved profile '{ActiveProfileName}' in Independent Layers Mode ({_engine.IndependentLayerCount} live layer(s) with hover reveal)."
+                : $"Saved & baked profile '{ActiveProfileName}' into baked_overlay.png and unloaded editing buffers.")
             : $"Saved with warnings: {_engine.LastBakeWarning}";
     }
 
@@ -894,6 +1016,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             target.GlobalDimmingStrength = src.GlobalDimmingStrength;
             target.GlobalFeatherSizePx = src.GlobalFeatherSizePx;
             target.GlobalFeatherStrength = src.GlobalFeatherStrength;
+            target.UseIndependentLayers = src.UseIndependentLayers;
+            target.HoverFadeOutDelayMs = src.HoverFadeOutDelayMs;
+            target.HoverFadeInDelayMs = src.HoverFadeInDelayMs;
+            target.LinkHoverDelays = src.LinkHoverDelays;
+            target.HoverFadeDurationMs = src.HoverFadeDurationMs;
             target.Layers.Clear();
             foreach (MaskRegionLayer layer in src.Layers)
             {
@@ -906,6 +1033,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(EditGlobalDimmingPercent));
             OnPropertyChanged(nameof(EditGlobalFeatherSizePx));
             OnPropertyChanged(nameof(EditGlobalFeatherStrengthPercent));
+            OnPropertyChanged(nameof(EditUseIndependentLayers));
+            OnPropertyChanged(nameof(EditLinkHoverDelays));
+            OnPropertyChanged(nameof(EditHoverFadeOutDelayMs));
+            OnPropertyChanged(nameof(EditHoverFadeInDelayMs));
+            OnPropertyChanged(nameof(EditHoverFadeDurationMs));
             OnPropertyChanged(nameof(GlobalDimmingSummaryText));
             OnPropertyChanged(nameof(GlobalFeatherSizeSummaryText));
             OnPropertyChanged(nameof(GlobalFeatherStrengthSummaryText));
@@ -947,6 +1079,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         if (Math.Abs(a.GlobalDimmingStrength - b.GlobalDimmingStrength) > 1e-6 ||
             a.GlobalFeatherSizePx != b.GlobalFeatherSizePx ||
             Math.Abs(a.GlobalFeatherStrength - b.GlobalFeatherStrength) > 1e-6 ||
+            a.UseIndependentLayers != b.UseIndependentLayers ||
+            a.HoverFadeOutDelayMs != b.HoverFadeOutDelayMs ||
+            a.HoverFadeInDelayMs != b.HoverFadeInDelayMs ||
+            a.LinkHoverDelays != b.LinkHoverDelays ||
+            a.HoverFadeDurationMs != b.HoverFadeDurationMs ||
             a.Layers.Count != b.Layers.Count)
         {
             return false;
@@ -961,6 +1098,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
                 la.PngFilePath != lb.PngFilePath ||
                 la.IsEnabled != lb.IsEnabled ||
                 la.IsLocked != lb.IsLocked ||
+                la.IgnoreHover != lb.IgnoreHover ||
                 la.OffsetX != lb.OffsetX ||
                 la.OffsetY != lb.OffsetY ||
                 la.OverrideDimming != lb.OverrideDimming ||
@@ -1145,6 +1283,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedProfileName));
         OnPropertyChanged(nameof(ActiveProfileName));
         OnPropertyChanged(nameof(ActiveProfileFullDirectory));
+        OnPropertyChanged(nameof(IsActiveProfileHoverModeEnabled));
+        OnPropertyChanged(nameof(ActiveProfileHoverModeTooltip));
         OnPropertyChanged(nameof(CanSwitchOrManageProfiles));
         OnPropertyChanged(nameof(CanDeleteActiveProfile));
         OpenCreateProfilePopupCommand.RaiseCanExecuteChanged();
@@ -1277,6 +1417,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanDeleteActiveProfile));
         OnPropertyChanged(nameof(ActiveProfileName));
         OnPropertyChanged(nameof(ActiveProfileFullDirectory));
+        OnPropertyChanged(nameof(IsActiveProfileHoverModeEnabled));
+        OnPropertyChanged(nameof(ActiveProfileHoverModeTooltip));
         OnPropertyChanged(nameof(IsOverlayEnabled));
         OnPropertyChanged(nameof(StartMinimizedToTray));
         OnPropertyChanged(nameof(MinimizeToTrayOnClose));
@@ -1294,6 +1436,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(EditGlobalDimmingPercent));
         OnPropertyChanged(nameof(EditGlobalFeatherSizePx));
         OnPropertyChanged(nameof(EditGlobalFeatherStrengthPercent));
+        OnPropertyChanged(nameof(EditUseIndependentLayers));
+        OnPropertyChanged(nameof(EditLinkHoverDelays));
+        OnPropertyChanged(nameof(EditHoverFadeOutDelayMs));
+        OnPropertyChanged(nameof(EditHoverFadeInDelayMs));
+        OnPropertyChanged(nameof(EditHoverFadeDurationMs));
         OnPropertyChanged(nameof(GlobalDimmingSummaryText));
         OnPropertyChanged(nameof(GlobalFeatherSizeSummaryText));
         OnPropertyChanged(nameof(GlobalFeatherStrengthSummaryText));

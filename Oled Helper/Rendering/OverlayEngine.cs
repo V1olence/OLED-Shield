@@ -23,6 +23,7 @@ public sealed class OverlayEngine : IDisposable
     private readonly IOverlayWindow _overlayWindow;
     private readonly IOverlayRenderer _renderer;
     private readonly IGlobalHotkeyService _hotkeyService;
+    private readonly IndependentLayerHoverController _hoverController;
 
     // Optional Phase 3–5 extension hooks
     private readonly IMaskEditorService? _maskEditorService;
@@ -58,6 +59,7 @@ public sealed class OverlayEngine : IDisposable
         _overlayWindow = overlayWindow ?? throw new ArgumentNullException(nameof(overlayWindow));
         _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
         _hotkeyService = hotkeyService ?? throw new ArgumentNullException(nameof(hotkeyService));
+        _hoverController = new IndependentLayerHoverController(_dispatcher, _renderer);
         _maskEditorService = maskEditorService;
         _activeWindowMonitor = activeWindowMonitor;
         _cursorTracker = cursorTracker;
@@ -92,7 +94,11 @@ public sealed class OverlayEngine : IDisposable
     public bool ShowUnbakedOnMonitor => _showUnbakedOnMonitor;
     public bool IsHdrColorSpaceActive => _renderer.IsHdrColorSpaceActive;
     public bool HasBakedTexture => _renderer.HasBakedTexture;
+    public bool HasIndependentLayers => _renderer.HasIndependentLayers;
+    public int IndependentLayerCount => _renderer.IndependentLayerCount;
+    public bool HasActiveOverlay => _renderer.HasBakedTexture || _renderer.HasIndependentLayers;
     public int LoadedEditLayerBitmapCount => _renderer.LoadedEditLayerBitmapCount;
+    internal IndependentLayerHoverController HoverController => _hoverController;
     public int BakeGeneration => _bakeGeneration;
     public int DirectBakedFileLoadCount => _directBakedFileLoadCount;
     public string? LastBakeWarning => _lastBakeWarning;
@@ -115,13 +121,18 @@ public sealed class OverlayEngine : IDisposable
                 return $"{profileBadge} Overlay Paused (Baked Texture Retained)";
             }
 
-            if (!HasBakedTexture)
+            if (!HasActiveOverlay)
             {
-                return $"{profileBadge} Standby — Click 'Edit Overlay' to add PNG layers and Bake";
+                return $"{profileBadge} Standby — Click 'Edit Overlay' to add PNG layers and Save";
             }
 
             MonitorDescriptor mon = ActiveMonitor;
             string hdrBadge = IsHdrColorSpaceActive ? "scRGB FP16" : "FP16 Linear";
+            if (ActiveProfile.UseIndependentLayers && HasIndependentLayers)
+            {
+                return $"{profileBadge} Independent Layers • {mon.Width}×{mon.Height} {hdrBadge} • {IndependentLayerCount} Live Layer(s) • Hover Reveal";
+            }
+
             int bakedCount = ActiveProfile.Layers.Count(l => l.IsEnabled && !string.IsNullOrWhiteSpace(l.PngFilePath));
             return $"{profileBadge} Baked Runtime • {mon.Width}×{mon.Height} {hdrBadge} • {bakedCount} Layer(s) Flattened • 0 Edit Buffers";
         }
@@ -285,8 +296,9 @@ public sealed class OverlayEngine : IDisposable
         // Save first so any newly added external PNGs are copied into {profileName}\Masks\ with relative paths
         _profileRepository.SaveProfile(profileToBake);
 
-        // Flatten into 1 GPU texture, write {profileName}\baked_overlay.png, and unload all individual layer buffers
-        bool ok = BakeSavedProfileInternal(profileToBake);
+        bool ok = profileToBake.UseIndependentLayers
+            ? LoadIndependentProfileInternal(profileToBake)
+            : BakeSavedProfileInternal(profileToBake);
 
         _workingEditProfile = null;
         _isEditMode = false;
@@ -385,6 +397,8 @@ public sealed class OverlayEngine : IDisposable
 
         if (!hasEnabledLayers)
         {
+            _hoverController.Clear();
+            _renderer.ClearIndependentLayers();
             _renderer.ClearBakedOverlay();
             TryDeleteFileBestEffort(bakedPngPath);
             if (profile.BakedWidth != 0 || profile.BakedHeight != 0)
@@ -396,6 +410,14 @@ public sealed class OverlayEngine : IDisposable
             _lastBakeWarning = null;
             return true;
         }
+
+        if (profile.UseIndependentLayers)
+        {
+            return LoadIndependentProfileInternal(profile);
+        }
+
+        _hoverController.Clear();
+        _renderer.ClearIndependentLayers();
 
         // Fast path: load pre-baked PNG directly into 1 GPU texture without opening individual layer masks
         if (profile.BakedWidth == monitor.Width &&
@@ -412,8 +434,78 @@ public sealed class OverlayEngine : IDisposable
         return BakeSavedProfileInternal(profile);
     }
 
+    private bool LoadIndependentProfileInternal(DimmingProfile profile)
+    {
+        MonitorDescriptor monitor = ActiveMonitor;
+        string bakedPngPath = _profileRepository.GetBakedOverlayPath(profile.Name);
+
+        _hoverController.Clear();
+        _renderer.ClearBakedOverlay();
+        TryDeleteFileBestEffort(bakedPngPath);
+
+        IReadOnlyList<string> warnings = _renderer.LoadIndependentLayers(
+            profile,
+            _maskSource,
+            path => _profileRepository.ResolveLayerMaskPath(profile.Name, path));
+
+        var trackedLayers = new List<IndependentLayerHoverController.TrackedLayer>();
+        foreach (MaskRegionLayer layer in profile.Layers)
+        {
+            if (!layer.IsEnabled || layer.IgnoreHover || string.IsNullOrWhiteSpace(layer.PngFilePath))
+            {
+                continue;
+            }
+
+            if (layer.ResolveEffectiveDimming(profile.GlobalDimmingStrength) <= 0.0005)
+            {
+                continue;
+            }
+
+            string resolvedPath = _profileRepository.ResolveLayerMaskPath(profile.Name, layer.PngFilePath);
+            if (!File.Exists(resolvedPath))
+            {
+                continue;
+            }
+
+            try
+            {
+                (float sx, float sy, _) = layer.ComputeScaleForMonitor(monitor.Width, monitor.Height);
+                int scaledX = (int)MathF.Round(layer.OffsetX * sx);
+                int scaledY = (int)MathF.Round(layer.OffsetY * sy);
+                int scaledW = Math.Max(1, (int)MathF.Round((layer.CachedImageWidth > 0 ? layer.CachedImageWidth : 1) * sx));
+                int scaledH = Math.Max(1, (int)MathF.Round((layer.CachedImageHeight > 0 ? layer.CachedImageHeight : 1) * sy));
+
+                LayerAlphaHitMap hitMap = _maskSource.BuildAlphaHitMap(resolvedPath, scaledX, scaledY, scaledW, scaledH);
+                trackedLayers.Add(new IndependentLayerHoverController.TrackedLayer(layer.Id, hitMap));
+            }
+            catch
+            {
+                // Ignore hit-map load error; layer warning already captured by renderer.
+            }
+        }
+
+        int fadeOutDelay = Math.Clamp(profile.HoverFadeOutDelayMs, 0, 5000);
+        int fadeInDelay = profile.LinkHoverDelays ? fadeOutDelay : Math.Clamp(profile.HoverFadeInDelayMs, 0, 5000);
+        int fadeDuration = Math.Clamp(profile.HoverFadeDurationMs, 50, 3000);
+
+        _hoverController.Configure(trackedLayers, monitor, fadeOutDelay, fadeInDelay, fadeDuration);
+
+        if (profile.BakedWidth != 0 || profile.BakedHeight != 0)
+        {
+            profile.BakedWidth = 0;
+            profile.BakedHeight = 0;
+            _profileRepository.SaveProfile(profile);
+        }
+
+        _lastBakeWarning = warnings.Count > 0 ? string.Join(" | ", warnings) : null;
+        return warnings.Count == 0;
+    }
+
     private bool BakeSavedProfileInternal(DimmingProfile profile)
     {
+        _hoverController.Clear();
+        _renderer.ClearIndependentLayers();
+
         MonitorDescriptor monitor = ActiveMonitor;
         string bakedPngPath = _profileRepository.GetBakedOverlayPath(profile.Name);
 
@@ -474,6 +566,7 @@ public sealed class OverlayEngine : IDisposable
     {
         if (!Config.IsOverlayEnabled)
         {
+            _hoverController.Stop(resetOpacitiesToVisible: true);
             _renderer.SetVisible(false);
             _overlayWindow.Hide();
             return;
@@ -481,9 +574,21 @@ public sealed class OverlayEngine : IDisposable
 
         if (_isEditMode && _showUnbakedOnMonitor && _workingEditProfile is not null)
         {
+            _hoverController.Stop(resetOpacitiesToVisible: false);
             RenderUnbakedWorkspaceCore(_workingEditProfile);
             return;
         }
+
+        if (ActiveProfile.UseIndependentLayers && _renderer.HasIndependentLayers)
+        {
+            _overlayWindow.ShowNoActivate();
+            _renderer.SetVisible(true);
+            _renderer.PresentIndependentLayers();
+            _hoverController.Start();
+            return;
+        }
+
+        _hoverController.Stop(resetOpacitiesToVisible: false);
 
         if (!_renderer.HasBakedTexture)
         {
@@ -563,7 +668,7 @@ public sealed class OverlayEngine : IDisposable
     {
         _dispatcher.BeginInvoke(() =>
         {
-            if (_disposed || !IsOverlayEnabled || !HasBakedTexture) return;
+            if (_disposed || !IsOverlayEnabled || !HasActiveOverlay) return;
             _overlayWindow.EnsureTopmost();
         });
     }
@@ -624,6 +729,7 @@ public sealed class OverlayEngine : IDisposable
             _cursorTracker.Dispose();
         }
 
+        _hoverController.Dispose();
         _maskEditorService?.Dispose();
         _hotkeyService.Dispose();
         _maskSource.Dispose();

@@ -224,6 +224,18 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
 
     public bool IsUnlocked => !_model.IsLocked;
 
+    public bool IgnoreHover
+    {
+        get => _model.IgnoreHover;
+        set
+        {
+            if (_model.IsLocked || _model.IgnoreHover == value) return;
+            _model.IgnoreHover = value;
+            OnPropertyChanged();
+            _onModified();
+        }
+    }
+
     /// <summary>
     /// Physical X coordinate mapped proportionally to the currently selected target monitor.
     /// </summary>

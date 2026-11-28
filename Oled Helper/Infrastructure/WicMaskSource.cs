@@ -1,5 +1,6 @@
 using System.IO;
 using OledHelper.Abstractions;
+using OledHelper.Models;
 using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DXGI;
@@ -93,6 +94,69 @@ public sealed class WicMaskSource : IMaskSource
 
         // Hardware upload directly from WIC converter to GPU texture — zero CPU pixel loops.
         return d2dContext.CreateBitmapFromWicBitmap(converter, bitmapProps);
+    }
+
+    public LayerAlphaHitMap BuildAlphaHitMap(
+        string filePath,
+        int monitorOffsetX,
+        int monitorOffsetY,
+        int scaledWidthPx,
+        int scaledHeightPx,
+        int maxGridDimension = 512)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+
+        string fullPath = Path.GetFullPath(filePath);
+        if (!File.Exists(fullPath))
+        {
+            throw new FileNotFoundException($"Mask image file was not found: '{fullPath}'.", fullPath);
+        }
+
+        byte[] encodedBytes = File.ReadAllBytes(fullPath);
+        using var stream = new MemoryStream(encodedBytes, writable: false);
+        using var wicFactory = new IWICImagingFactory();
+        using IWICBitmapDecoder decoder = wicFactory.CreateDecoderFromStream(stream, DecodeOptions.CacheOnLoad);
+        using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
+
+        int srcW = Math.Max(1, (int)frame.Size.Width);
+        int srcH = Math.Max(1, (int)frame.Size.Height);
+        int maxDim = Math.Max(16, maxGridDimension);
+
+        double scale = Math.Min(1.0, maxDim / (double)Math.Max(srcW, srcH));
+        int gridW = Math.Max(1, (int)Math.Round(srcW * scale));
+        int gridH = Math.Max(1, (int)Math.Round(srcH * scale));
+
+        using IWICBitmapScaler scaler = wicFactory.CreateBitmapScaler();
+        scaler.Initialize(frame, (uint)gridW, (uint)gridH, Vortice.WIC.BitmapInterpolationMode.Linear);
+
+        using IWICFormatConverter converter = wicFactory.CreateFormatConverter();
+        converter.Initialize(
+            scaler,
+            PixelFormat.Format32bppBGRA,
+            BitmapDitherType.None,
+            null,
+            0.0,
+            BitmapPaletteType.Custom);
+
+        int stride = gridW * 4;
+        byte[] bgra = new byte[stride * gridH];
+        converter.CopyPixels((uint)stride, bgra);
+
+        byte[] alphaGrid = new byte[gridW * gridH];
+        for (int i = 0; i < alphaGrid.Length; i++)
+        {
+            alphaGrid[i] = bgra[(i * 4) + 3];
+        }
+
+        return new LayerAlphaHitMap(
+            monitorOffsetX,
+            monitorOffsetY,
+            Math.Max(1, scaledWidthPx),
+            Math.Max(1, scaledHeightPx),
+            gridW,
+            gridH,
+            alphaGrid);
     }
 
     private static bool SupportsAlphaChannel(IWICImagingFactory wicFactory, IWICBitmapFrameDecode frame)

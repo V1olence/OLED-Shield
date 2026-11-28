@@ -24,4 +24,16 @@ public interface IMaskSource : IDisposable
         ID2D1DeviceContext d2dContext,
         string filePath,
         out MaskImageInfo imageInfo);
+
+    /// <summary>
+    /// Builds a compact downscaled alpha hit-map via WIC scaler for O(1) cursor hover hit-testing
+    /// strictly against the mask's actual alpha contour.
+    /// </summary>
+    LayerAlphaHitMap BuildAlphaHitMap(
+        string filePath,
+        int monitorOffsetX,
+        int monitorOffsetY,
+        int scaledWidthPx,
+        int scaledHeightPx,
+        int maxGridDimension = 512);
 }

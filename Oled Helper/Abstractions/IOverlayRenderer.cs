@@ -13,6 +13,8 @@ public interface IOverlayRenderer : IDisposable
     bool IsInitialized { get; }
     bool IsHdrColorSpaceActive { get; }
     bool HasBakedTexture { get; }
+    bool HasIndependentLayers { get; }
+    int IndependentLayerCount { get; }
     int LoadedEditLayerBitmapCount { get; }
 
     /// <summary>
@@ -64,6 +66,41 @@ public interface IOverlayRenderer : IDisposable
     /// Presents the single flattened baked GPU texture to the DirectComposition swap chain.
     /// </summary>
     void RenderBaked(HoverRevealState hoverState);
+
+    /// <summary>
+    /// Renders each enabled layer into its own compact DirectComposition surface + visual + opacity effect group
+    /// so individual layers can fade smoothly via native GPU animations without SwapChain.Present() (VRR/OLED flicker-free).
+    /// </summary>
+    IReadOnlyList<string> LoadIndependentLayers(
+        DimmingProfile profile,
+        IMaskSource maskSource,
+        Func<string, string>? resolveMaskPath = null);
+
+    /// <summary>
+    /// Attaches loaded independent layer visuals to the DirectComposition root visual and commits.
+    /// </summary>
+    void PresentIndependentLayers();
+
+    /// <summary>
+    /// Disposes all independent DirectComposition layer surfaces, visuals, and effect groups.
+    /// </summary>
+    void ClearIndependentLayers();
+
+    /// <summary>
+    /// Sets an independent layer's DirectComposition opacity immediately.
+    /// </summary>
+    void SetIndependentLayerOpacity(Guid layerId, float opacity, bool commit = true);
+
+    /// <summary>
+    /// Starts a native hardware-accelerated DirectComposition cubic opacity animation for a single layer
+    /// (zero SwapChain.Present calls, zero CPU frame loop, VRR/G-SYNC flicker-free).
+    /// </summary>
+    void AnimateIndependentLayerOpacity(Guid layerId, float fromOpacity, float toOpacity, double durationSeconds, bool commit = true);
+
+    /// <summary>
+    /// Commits any pending DirectComposition opacity/animation updates in a single batch.
+    /// </summary>
+    void CommitComposition();
 
     void SetVisible(bool visible);
 }

@@ -45,7 +45,27 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         public void Dispose() => Bitmap.Dispose();
     }
 
+    private sealed class IndependentLayerVisualNode : IDisposable
+    {
+        public required Guid LayerId { get; init; }
+        public required IDCompositionSurface Surface { get; init; }
+        public required IDCompositionVisual Visual { get; init; }
+        public required IDCompositionEffectGroup EffectGroup { get; init; }
+
+        public void Dispose()
+        {
+            Visual.SetEffect(null);
+            Visual.SetContent(null);
+            EffectGroup.Dispose();
+            Visual.Dispose();
+            Surface.Dispose();
+        }
+    }
+
     private readonly Dictionary<Guid, CachedGpuLayerBitmap> _editLayerCache = [];
+    private readonly List<IndependentLayerVisualNode> _independentLayerNodes = [];
+    private readonly Dictionary<Guid, IndependentLayerVisualNode> _independentLayerById = [];
+    private bool _isShowingIndependentVisuals;
 
     private nint _hwnd;
     private int _width;
@@ -69,6 +89,8 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
     public bool IsInitialized => _d3dDevice is not null && _swapChain is not null && _dCompDevice is not null;
     public bool IsHdrColorSpaceActive { get; private set; }
     public bool HasBakedTexture => _bakedOverlayBitmap is not null;
+    public bool HasIndependentLayers => _independentLayerNodes.Count > 0;
+    public int IndependentLayerCount => _independentLayerNodes.Count;
     public int LoadedEditLayerBitmapCount => _editLayerCache.Count;
 
     public event EventHandler? DeviceRecreated;
@@ -115,6 +137,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         DisposeAndNull(ref _swapChainTargetBitmap);
         DisposeAndNull(ref _bakedOverlayBitmap);
         DisposeAndNull(ref _bakedD3DTexture);
+        ClearIndependentLayers();
 
         Result hr = _swapChain!.ResizeBuffers(
             2,
@@ -291,6 +314,8 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
             return warnings;
         }
 
+        EnsureSwapChainModeAttached();
+
         PruneStaleEditCacheEntries(workingProfile);
 
         List<MaskRegionLayer> enabledLayers = workingProfile.Layers
@@ -351,6 +376,8 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
             return;
         }
 
+        EnsureSwapChainModeAttached();
+
         float opacity = hoverState.IsActive
             ? Math.Clamp(hoverState.RevealOpacityMultiplier, 0f, 1f)
             : 1f;
@@ -386,6 +413,309 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
             return;
         }
         presentHr.CheckError();
+    }
+
+    public IReadOnlyList<string> LoadIndependentLayers(
+        DimmingProfile profile,
+        IMaskSource maskSource,
+        Func<string, string>? resolveMaskPath = null)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(maskSource);
+
+        var warnings = new List<string>();
+        if (!IsInitialized || _d2dContext is null || _dCompDevice is null || _rootVisual is null)
+        {
+            return warnings;
+        }
+
+        ClearBakedOverlay();
+        ClearIndependentLayers();
+        UnloadEditWorkspace();
+
+        List<MaskRegionLayer> enabledLayers = profile.Layers
+            .Where(l => l.IsEnabled && !string.IsNullOrWhiteSpace(l.PngFilePath))
+            .ToList();
+
+        if (enabledLayers.Count == 0)
+        {
+            return warnings;
+        }
+
+        // Build visuals bottom-to-top so index 0 (top of UI list) renders on top in DirectComposition Z-order.
+        for (int i = enabledLayers.Count - 1; i >= 0; i--)
+        {
+            MaskRegionLayer layer = enabledLayers[i];
+            float effectiveDimming = (float)layer.ResolveEffectiveDimming(profile.GlobalDimmingStrength);
+            if (effectiveDimming <= 0.0005f)
+            {
+                continue;
+            }
+
+            string resolvedPath = resolveMaskPath is not null ? resolveMaskPath(layer.PngFilePath) : layer.PngFilePath;
+            if (!File.Exists(resolvedPath))
+            {
+                warnings.Add($"Layer '{layer.Name}' mask missing: {layer.PngFilePath}");
+                continue;
+            }
+
+            try
+            {
+                using ID2D1Bitmap1 gpuBmp = maskSource.LoadGpuBitmap(_d2dContext, resolvedPath, out MaskImageInfo imageInfo);
+                layer.CachedImageWidth = imageInfo.Width;
+                layer.CachedImageHeight = imageInfo.Height;
+
+                (float scaleX, float scaleY, float uniformScale) = layer.ComputeScaleForMonitor(_width, _height);
+                float scaledOffsetX = layer.OffsetX * scaleX;
+                float scaledOffsetY = layer.OffsetY * scaleY;
+                float scaledW = imageInfo.Width * scaleX;
+                float scaledH = imageInfo.Height * scaleY;
+
+                int baseFeatherSizePx = layer.ResolveEffectiveFeatherSize(profile.GlobalFeatherSizePx);
+                int scaledFeatherSizePx = (int)MathF.Round(baseFeatherSizePx * uniformScale);
+                float featherStrength = (float)layer.ResolveEffectiveFeatherStrength(profile.GlobalFeatherStrength);
+                bool useFeather = scaledFeatherSizePx > 0 && featherStrength > 0.005f;
+                int pad = useFeather ? (int)MathF.Ceiling(scaledFeatherSizePx * 2.5f) + 4 : 0;
+
+                int surfLeft = Math.Clamp((int)MathF.Floor(scaledOffsetX) - pad, 0, _width);
+                int surfTop = Math.Clamp((int)MathF.Floor(scaledOffsetY) - pad, 0, _height);
+                int surfRight = Math.Clamp((int)MathF.Ceiling(scaledOffsetX + scaledW) + pad, 0, _width);
+                int surfBottom = Math.Clamp((int)MathF.Ceiling(scaledOffsetY + scaledH) + pad, 0, _height);
+                int surfW = surfRight - surfLeft;
+                int surfH = surfBottom - surfTop;
+
+                if (surfW <= 0 || surfH <= 0)
+                {
+                    continue;
+                }
+
+                Format surfaceFormat = Format.R16G16B16A16_Float;
+                Result createSurfHr = _dCompDevice.CreateSurface(
+                    (uint)surfW,
+                    (uint)surfH,
+                    surfaceFormat,
+                    AlphaMode.Premultiplied,
+                    out IDCompositionSurface? surface);
+
+                if (createSurfHr.Failure || surface is null)
+                {
+                    surfaceFormat = Format.B8G8R8A8_UNorm;
+                    _dCompDevice.CreateSurface(
+                        (uint)surfW,
+                        (uint)surfH,
+                        surfaceFormat,
+                        AlphaMode.Premultiplied,
+                        out surface).CheckError();
+                }
+
+                bool begun = false;
+                try
+                {
+                    using IDXGISurface dxgiSurface = surface!.BeginDraw<IDXGISurface>(null, out Int2 updateOffset);
+                    begun = true;
+
+                    var targetProps = new BitmapProperties1(
+                        new Vortice.DCommon.PixelFormat(surfaceFormat, Vortice.DCommon.AlphaMode.Premultiplied),
+                        96f,
+                        96f,
+                        BitmapOptions.Target | BitmapOptions.CannotDraw);
+
+                    using ID2D1Bitmap1 surfTargetBmp = _d2dContext.CreateBitmapFromDxgiSurface(dxgiSurface, targetProps);
+                    _d2dContext.Target = surfTargetBmp;
+                    _d2dContext.BeginDraw();
+                    _d2dContext.Clear(new Color4(0f, 0f, 0f, 0f));
+
+                    DrawSingleLayerEffectGraph(
+                        gpuBmp,
+                        scaleX,
+                        scaleY,
+                        scaledOffsetX - surfLeft + updateOffset.X,
+                        scaledOffsetY - surfTop + updateOffset.Y,
+                        MaskChannelMode.AlphaChannel,
+                        effectiveDimming,
+                        scaledFeatherSizePx,
+                        featherStrength,
+                        overwriteLowerLayers: false);
+
+                    Result drawHr = _d2dContext.EndDraw();
+                    _d2dContext.Target = _swapChainTargetBitmap;
+                    if (IsDeviceLost(drawHr))
+                    {
+                        surface.EndDraw();
+                        begun = false;
+                        surface.Dispose();
+                        HandleDeviceLost();
+                        return warnings;
+                    }
+                    drawHr.CheckError();
+
+                    surface.EndDraw().CheckError();
+                    begun = false;
+
+                    _dCompDevice.CreateVisual(out IDCompositionVisual visual).CheckError();
+                    _dCompDevice.CreateEffectGroup(out IDCompositionEffectGroup effectGroup).CheckError();
+
+                    visual.SetOffsetX(surfLeft).CheckError();
+                    visual.SetOffsetY(surfTop).CheckError();
+                    visual.SetContent(surface).CheckError();
+                    effectGroup.SetOpacity(1.0f).CheckError();
+                    visual.SetEffect(effectGroup).CheckError();
+
+                    var node = new IndependentLayerVisualNode
+                    {
+                        LayerId = layer.Id,
+                        Surface = surface,
+                        Visual = visual,
+                        EffectGroup = effectGroup
+                    };
+                    _independentLayerNodes.Add(node);
+                    _independentLayerById[layer.Id] = node;
+                }
+                catch
+                {
+                    _d2dContext.Target = _swapChainTargetBitmap;
+                    if (begun)
+                    {
+                        try { surface?.EndDraw(); } catch { /* Best effort */ }
+                    }
+                    surface?.Dispose();
+                    throw;
+                }
+            }
+            catch (Exception ex)
+            {
+                warnings.Add($"Layer '{layer.Name}' failed to load: {ex.Message}");
+            }
+        }
+
+        PresentIndependentLayers();
+        return warnings;
+    }
+
+    public void PresentIndependentLayers()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!IsInitialized || _dCompDevice is null || _rootVisual is null)
+        {
+            return;
+        }
+
+        if (!_isShowingIndependentVisuals)
+        {
+            _rootVisual.SetContent(null).CheckError();
+            _rootVisual.RemoveAllVisuals().CheckError();
+            foreach (IndependentLayerVisualNode node in _independentLayerNodes)
+            {
+                _rootVisual.AddVisual(node.Visual, false, null).CheckError();
+            }
+            _isShowingIndependentVisuals = true;
+            _dCompDevice.Commit().CheckError();
+        }
+    }
+
+    public void ClearIndependentLayers()
+    {
+        if (_rootVisual is not null && _isShowingIndependentVisuals)
+        {
+            try
+            {
+                _rootVisual.RemoveAllVisuals();
+                if (_swapChain is not null)
+                {
+                    _rootVisual.SetContent(_swapChain);
+                }
+                _dCompDevice?.Commit();
+            }
+            catch
+            {
+                // Best effort during teardown or device lost
+            }
+        }
+
+        _isShowingIndependentVisuals = false;
+
+        foreach (IndependentLayerVisualNode node in _independentLayerNodes)
+        {
+            node.Dispose();
+        }
+        _independentLayerNodes.Clear();
+        _independentLayerById.Clear();
+    }
+
+    public void SetIndependentLayerOpacity(Guid layerId, float opacity, bool commit = true)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!IsInitialized || _dCompDevice is null || !_independentLayerById.TryGetValue(layerId, out IndependentLayerVisualNode? node))
+        {
+            return;
+        }
+
+        node.EffectGroup.SetOpacity(Math.Clamp(opacity, 0f, 1f)).CheckError();
+        if (commit)
+        {
+            _dCompDevice.Commit().CheckError();
+        }
+    }
+
+    public void AnimateIndependentLayerOpacity(Guid layerId, float fromOpacity, float toOpacity, double durationSeconds, bool commit = true)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!IsInitialized || _dCompDevice is null || !_independentLayerById.TryGetValue(layerId, out IndependentLayerVisualNode? node))
+        {
+            return;
+        }
+
+        float clampedFrom = Math.Clamp(fromOpacity, 0f, 1f);
+        float clampedTo = Math.Clamp(toOpacity, 0f, 1f);
+
+        if (durationSeconds <= 0.005 || MathF.Abs(clampedTo - clampedFrom) < 0.001f)
+        {
+            node.EffectGroup.SetOpacity(clampedTo).CheckError();
+        }
+        else
+        {
+            // Smoothstep cubic curve f(t) = from + delta * (3*(t/d)^2 - 2*(t/d)^3) evaluated natively in DWM.
+            double d = durationSeconds;
+            float delta = clampedTo - clampedFrom;
+            float c2 = (float)(3.0 * delta / (d * d));
+            float c3 = (float)(-2.0 * delta / (d * d * d));
+
+            _dCompDevice.CreateAnimation(out IDCompositionAnimation anim).CheckError();
+            using (anim)
+            {
+                anim.AddCubic(0.0, clampedFrom, 0f, c2, c3).CheckError();
+                anim.End(d, clampedTo).CheckError();
+                node.EffectGroup.SetOpacity(anim).CheckError();
+            }
+        }
+
+        if (commit)
+        {
+            _dCompDevice.Commit().CheckError();
+        }
+    }
+
+    public void CommitComposition()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (IsInitialized && _dCompDevice is not null)
+        {
+            _dCompDevice.Commit().CheckError();
+        }
+    }
+
+    private void EnsureSwapChainModeAttached()
+    {
+        if (!_isShowingIndependentVisuals || _rootVisual is null || _swapChain is null || _dCompDevice is null)
+        {
+            return;
+        }
+
+        _rootVisual.RemoveAllVisuals().CheckError();
+        _rootVisual.SetContent(_swapChain).CheckError();
+        _isShowingIndependentVisuals = false;
+        _dCompDevice.Commit().CheckError();
     }
 
     public void SetVisible(bool visible)
@@ -1165,6 +1495,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
 
         _isRootAttached = false;
 
+        ClearIndependentLayers();
         UnloadEditWorkspace();
         DisposeAndNull(ref _bakedOverlayBitmap);
         DisposeAndNull(ref _bakedD3DTexture);

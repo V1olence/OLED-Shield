@@ -632,6 +632,76 @@ public static class Program
             }
             Console.WriteLine($"[PASS] Opaque Alpha=255 GPU Histogram Auto-Detection (Feathered 36px): TopBarA={aOpaqueBar:F2}, UntouchedCenterA={aOpaqueCenter:F2}.");
 
+            // 10. Verify Independent Layers Mode (DirectComposition per-layer visuals, alpha hit-test, hidden cursor ignore, linked delays, IgnoreHover, smooth reversal)
+            renderer.Resize(3840, 2160);
+            vm.EnterEditModeCommand.Execute(null);
+            vm.EditUseIndependentLayers = true;
+            vm.EditLinkHoverDelays = true;
+            vm.EditHoverFadeOutDelayMs = 100;
+            if (vm.EditHoverFadeInDelayMs != 100)
+            {
+                throw new InvalidOperationException("Linked hover delays failed to keep FadeInDelayMs synced with FadeOutDelayMs.");
+            }
+            vm.EditLinkHoverDelays = false;
+            vm.EditHoverFadeInDelayMs = 200;
+            vm.EditHoverFadeDurationMs = 300;
+            if (vm.EditHoverFadeOutDelayMs != 100 || vm.EditHoverFadeInDelayMs != 200)
+            {
+                throw new InvalidOperationException("Unlinked hover delays failed to hold independent Out/In values.");
+            }
+
+            // Mark one layer IgnoreHover = true and keep Taskbar tracked
+            LayerItemViewModel minimapEdit = vm.EditLayers.First(l => l.Name == "Minimap");
+            minimapEdit.IgnoreHover = true;
+            LayerItemViewModel taskbarEdit = vm.EditLayers.First(l => l.Name == "Taskbar");
+            Guid taskbarId = taskbarEdit.Id;
+
+            vm.BakeOverlayCommand.Execute(null); // Save in Independent Layers Mode
+            if (!engine.HasIndependentLayers || engine.HasBakedTexture || File.Exists(defaultBakedPngPath))
+            {
+                throw new InvalidOperationException("Independent Layers Mode should load native DirectComposition visuals without writing baked_overlay.png.");
+            }
+            if (engine.HoverController.TrackedLayerCount != 2)
+            {
+                throw new InvalidOperationException($"Expected 2 hover-tracked layers (Minimap ignored), got {engine.HoverController.TrackedLayerCount}.");
+            }
+
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            long ticks100ms = (long)(0.105 * System.Diagnostics.Stopwatch.Frequency);
+            long ticks150ms = (long)(0.150 * System.Diagnostics.Stopwatch.Frequency);
+            long ticks205ms = (long)(0.205 * System.Diagnostics.Stopwatch.Frequency);
+
+            // Hidden cursor over opaque taskbar pixel must be ignored
+            engine.HoverController.EvaluateAtCursor(isCursorVisible: false, screenX: 100, screenY: 1980, t0);
+            engine.HoverController.EvaluateAtCursor(isCursorVisible: false, screenX: 100, screenY: 1980, t0 + ticks100ms);
+            if (engine.HoverController.GetLayerDesiredRevealedForSelfTest(taskbarId))
+            {
+                throw new InvalidOperationException("Hidden game cursor (CURSOR_SHOWING == 0) unexpectedly triggered hover fade.");
+            }
+
+            // Visible cursor over opaque taskbar pixel -> starts fade-out after 100ms delay
+            engine.HoverController.EvaluateAtCursor(isCursorVisible: true, screenX: 100, screenY: 1980, t0);
+            engine.HoverController.EvaluateAtCursor(isCursorVisible: true, screenX: 100, screenY: 1980, t0 + ticks100ms);
+            if (!engine.HoverController.GetLayerDesiredRevealedForSelfTest(taskbarId))
+            {
+                throw new InvalidOperationException("Visible cursor over opaque taskbar pixel did not trigger hover fade-out after delay.");
+            }
+
+            // Mid-flight at 50% of 300ms fade-out -> opacity should be ~0.50; moving cursor away waits 200ms then smoothly reverses
+            long tMid = t0 + ticks100ms + ticks150ms;
+            float midOpacity = engine.HoverController.GetLayerOpacityForSelfTest(taskbarId, tMid);
+            if (midOpacity < 0.35f || midOpacity > 0.65f)
+            {
+                throw new InvalidOperationException($"Expected smooth mid-fade opacity ~0.50, got {midOpacity:F3}.");
+            }
+            engine.HoverController.EvaluateAtCursor(isCursorVisible: true, screenX: 100, screenY: 500, tMid);
+            engine.HoverController.EvaluateAtCursor(isCursorVisible: true, screenX: 100, screenY: 500, tMid + ticks205ms);
+            if (engine.HoverController.GetLayerDesiredRevealedForSelfTest(taskbarId))
+            {
+                throw new InvalidOperationException("Moving cursor away from layer did not reverse fade-in after FadeInDelayMs.");
+            }
+            Console.WriteLine($"[PASS] Independent Layers & Native DComp Hover Reveal: {engine.IndependentLayerCount} visuals, hidden-cursor filter, IgnoreHover, linked/unlinked delays & mid-fade reversal ({midOpacity:F2}) verified.");
+
             settingsWin.Close();
             Console.WriteLine($"[PASS] Full Multi-Profile & Two-State Pipeline Verified (scRGB Active = {engine.IsHdrColorSpaceActive}).");
 

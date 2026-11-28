@@ -33,9 +33,36 @@ public sealed class DimmingProfile
     public int GlobalFeatherSizePx { get; set; } = 36;
 
     /// <summary>
-    /// Global baseline outward gradient falloff strength in [0.0, 1.0] inherited by layers without <see cref="MaskRegionLayer.OverrideFeather"/>.
+    /// Global baseline outward gradient falloff strength in [0.0, 1.0] inherited by layers without <see cref="MaskRegionLayer.OverrideFeatherStrength"/>.
     /// </summary>
     public double GlobalFeatherStrength { get; set; } = 0.60;
+
+    /// <summary>
+    /// When true, layers are NOT flattened into baked_overlay.png; each enabled layer is rendered into its own
+    /// DirectComposition visual with hardware GPU opacity animation on cursor hover (VRR/OLED flicker-free).
+    /// Disabled by default.
+    /// </summary>
+    public bool UseIndependentLayers { get; set; }
+
+    /// <summary>
+    /// Delay in milliseconds before a hovered layer begins fading out [0, 5000].
+    /// </summary>
+    public int HoverFadeOutDelayMs { get; set; } = 150;
+
+    /// <summary>
+    /// Delay in milliseconds after the cursor leaves before the layer begins fading back in [0, 5000].
+    /// </summary>
+    public int HoverFadeInDelayMs { get; set; } = 150;
+
+    /// <summary>
+    /// When true (default), <see cref="HoverFadeOutDelayMs"/> and <see cref="HoverFadeInDelayMs"/> stay linked.
+    /// </summary>
+    public bool LinkHoverDelays { get; set; } = true;
+
+    /// <summary>
+    /// Duration in milliseconds for a full smooth fade between dimmed and fully transparent [50, 3000].
+    /// </summary>
+    public int HoverFadeDurationMs { get; set; } = 250;
 
     /// <summary>
     /// Optional path to a custom reference image (e.g., in-game HUD screenshot) displayed behind layers
@@ -110,6 +137,11 @@ public sealed class DimmingProfile
         GlobalDimmingStrength = GlobalDimmingStrength,
         GlobalFeatherSizePx = GlobalFeatherSizePx,
         GlobalFeatherStrength = GlobalFeatherStrength,
+        UseIndependentLayers = UseIndependentLayers,
+        HoverFadeOutDelayMs = HoverFadeOutDelayMs,
+        HoverFadeInDelayMs = HoverFadeInDelayMs,
+        LinkHoverDelays = LinkHoverDelays,
+        HoverFadeDurationMs = HoverFadeDurationMs,
         PreviewBackgroundImagePath = PreviewBackgroundImagePath,
         Layers = Layers.Select(l => l.Clone()).ToList(),
         ProfileHotkey = ProfileHotkey,

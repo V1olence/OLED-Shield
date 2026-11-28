@@ -19,6 +19,9 @@ GetDpiForMonitor
 RegisterHotKey
 UnregisterHotKey
 GetCursorPos
+GetCursorInfo
+CURSORINFO
+CURSORINFO_FLAGS
 HWND_TOPMOST
 HWND_MESSAGE
 WM_DESTROY

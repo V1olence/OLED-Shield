@@ -14,6 +14,11 @@ public sealed class MaskRegionLayer
     public bool IsLocked { get; set; }
 
     /// <summary>
+    /// When true in Independent Layers Mode, this layer ignores cursor hover and never fades out.
+    /// </summary>
+    public bool IgnoreHover { get; set; }
+
+    /// <summary>
     /// Horizontal pixel offset in the layer's authored reference monitor coordinate space.
     /// </summary>
     public int OffsetX { get; set; }
@@ -112,6 +117,7 @@ public sealed class MaskRegionLayer
         PngFilePath = PngFilePath,
         IsEnabled = IsEnabled,
         IsLocked = IsLocked,
+        IgnoreHover = IgnoreHover,
         OffsetX = OffsetX,
         OffsetY = OffsetY,
         ReferenceMonitorWidth = ReferenceMonitorWidth,
