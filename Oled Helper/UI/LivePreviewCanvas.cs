@@ -472,8 +472,8 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
 
         double notches = e.Delta / 120.0;
 
-        // Alt + Wheel: horizontal scroll
-        if ((mods & ModifierKeys.Alt) != 0)
+        // Shift + Wheel: horizontal scroll
+        if ((mods & ModifierKeys.Shift) != 0)
         {
             double stepX = Math.Max(40.0, canvasW * 0.14) * notches;
             _panX += stepX;
