@@ -100,6 +100,141 @@
             <Setter Property="Padding" Value="7,4" />
             <Setter Property="CaretBrush" Value="#38BDF8" />
         </Style>
+
+        <Style x:Key="DarkComboBoxItem" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="#E2E8F0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="9,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="ItemBd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}"
+                                Margin="0,1">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="#293446" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="#1E3A5F" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DarkComboBox" TargetType="ComboBox">
+            <Setter Property="Foreground" Value="#E2E8F0" />
+            <Setter Property="Background" Value="#1E2633" />
+            <Setter Property="BorderBrush" Value="#334155" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource DarkComboBoxItem}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="ToggleBtn"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Focusable="False"
+                                          ClickMode="Press"
+                                          Cursor="Hand">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Bd"
+                                                Background="#1E2633"
+                                                BorderBrush="#334155"
+                                                BorderThickness="1"
+                                                CornerRadius="5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="26" />
+                                                </Grid.ColumnDefinitions>
+                                                <Path x:Name="Arrow"
+                                                      Grid.Column="1"
+                                                      Data="M 0 0 L 4 4 L 8 0"
+                                                      Stroke="#94A3B8"
+                                                      StrokeThickness="1.6"
+                                                      StrokeStartLineCap="Round"
+                                                      StrokeEndLineCap="Round"
+                                                      StrokeLineJoin="Round"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#293446" />
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#475569" />
+                                                <Setter TargetName="Arrow" Property="Stroke" Value="#E2E8F0" />
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#253042" />
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#38BDF8" />
+                                                <Setter TargetName="Arrow" Property="Stroke" Value="#38BDF8" />
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+
+                            <ContentPresenter x:Name="ContentSite"
+                                              IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                              Margin="10,4,28,4"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Left" />
+
+                            <Popup x:Name="Popup"
+                                   Placement="Bottom"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   PopupAnimation="Slide">
+                                <Grid MinWidth="{TemplateBinding ActualWidth}"
+                                      MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                      SnapsToDevicePixels="True">
+                                    <Border Background="#13171E"
+                                            BorderBrush="#334155"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Margin="0,3,0,0"
+                                            Padding="4">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                                      HorizontalScrollBarVisibility="Disabled">
+                                            <StackPanel IsItemsHost="True"
+                                                        KeyboardNavigation.DirectionalNavigation="Contained" />
+                                        </ScrollViewer>
+                                    </Border>
+                                </Grid>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ContentSite" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -240,7 +375,6 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="220" />
-                            <ColumnDefinition Width="10" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
@@ -253,29 +387,13 @@
                                    Margin="0,0,8,0" />
 
                         <ComboBox Grid.Column="1"
+                                  Style="{StaticResource DarkComboBox}"
                                   ItemsSource="{Binding AvailableProfiles}"
                                   SelectedItem="{Binding SelectedProfileName, Mode=TwoWay}"
                                   IsEnabled="{Binding CanSwitchOrManageProfiles}"
-                                  Padding="8,4"
                                   VerticalContentAlignment="Center" />
 
-                        <Border Grid.Column="3"
-                                Background="#0B0E14"
-                                BorderBrush="#232B38"
-                                BorderThickness="1"
-                                CornerRadius="5"
-                                Padding="9,4"
-                                HorizontalAlignment="Left"
-                                VerticalAlignment="Center"
-                                ToolTip="{Binding ActiveProfileFullDirectory}">
-                            <TextBlock Text="{Binding ActiveProfileFolderBadge}"
-                                       FontFamily="Consolas"
-                                       FontSize="11.5"
-                                       Foreground="#94A3B8"
-                                       TextTrimming="CharacterEllipsis" />
-                        </Border>
-
-                        <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="+ New"
                                     Command="{Binding OpenCreateProfilePopupCommand}"
                                     Style="{StaticResource DarkButton}"
@@ -681,10 +799,10 @@
                                          FontFamily="Consolas" />
 
                                 <ComboBox Grid.Column="6"
+                                          Style="{StaticResource DarkComboBox}"
                                           ItemsSource="{Binding DataContext.ChannelModes, RelativeSource={RelativeSource AncestorType=Window}}"
                                           SelectedItem="{Binding DataContext.SelectedLayerChannelOption, RelativeSource={RelativeSource AncestorType=Window}}"
-                                          DisplayMemberPath="Label"
-                                          Padding="6,4" />
+                                          DisplayMemberPath="Label" />
                             </Grid>
 
                             <!-- Per-Region Dimming Priority Override -->
@@ -923,10 +1041,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <ComboBox Grid.Column="0"
+                                          Style="{StaticResource DarkComboBox}"
                                           ItemsSource="{Binding AvailableMonitors}"
                                           SelectedItem="{Binding SelectedMonitor}"
-                                          DisplayMemberPath="Label"
-                                          Padding="8,5" />
+                                          DisplayMemberPath="Label" />
                                 <Button Grid.Column="1"
                                         Content="Refresh"
                                         Command="{Binding RefreshMonitorsCommand}"

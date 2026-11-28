@@ -185,9 +185,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public bool CanSwitchOrManageProfiles => !_engine.IsEditMode;
     public bool CanDeleteActiveProfile => !_engine.IsEditMode && AvailableProfiles.Count > 1;
 
-    public string ActiveProfileFolderBadge =>
-        $@"OledHelper\{ActiveProfileName}";
-
     public string ActiveProfileFullDirectory =>
         _engine.ProfileRepository.GetProfileDirectory(ActiveProfileName);
 
@@ -1051,7 +1048,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
         OnPropertyChanged(nameof(SelectedProfileName));
         OnPropertyChanged(nameof(ActiveProfileName));
-        OnPropertyChanged(nameof(ActiveProfileFolderBadge));
         OnPropertyChanged(nameof(ActiveProfileFullDirectory));
         OnPropertyChanged(nameof(CanSwitchOrManageProfiles));
         OnPropertyChanged(nameof(CanDeleteActiveProfile));
@@ -1164,7 +1160,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanSwitchOrManageProfiles));
         OnPropertyChanged(nameof(CanDeleteActiveProfile));
         OnPropertyChanged(nameof(ActiveProfileName));
-        OnPropertyChanged(nameof(ActiveProfileFolderBadge));
         OnPropertyChanged(nameof(ActiveProfileFullDirectory));
         OnPropertyChanged(nameof(IsOverlayEnabled));
         OnPropertyChanged(nameof(StartMinimizedToTray));
