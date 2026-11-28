@@ -1,15 +1,14 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Hardcodet.Wpf.TaskbarNotification;
 using OledHelper.Rendering;
 
 namespace OledHelper.UI;
 
 /// <summary>
-/// Manages the lightweight system tray icon and quick-action context menu,
-/// completely decoupled from the native DirectComposition overlay HWND.
+/// Manages the lightweight system tray icon and quick-action context menu using pure vector WPF geometry
+/// (zero CPU pixel loops), completely decoupled from the native DirectComposition overlay HWND.
 /// </summary>
 public sealed class TrayIconManager : IDisposable
 {
@@ -18,7 +17,7 @@ public sealed class TrayIconManager : IDisposable
     private readonly Action _exitApplicationAction;
     private readonly TaskbarIcon _taskbarIcon;
     private readonly MenuItem _toggleMenuItem;
-    private readonly MenuItem _reloadMaskMenuItem;
+    private readonly MenuItem _rebakeMenuItem;
     private readonly ImageSource _activeIconSource;
     private readonly ImageSource _pausedIconSource;
     private bool _disposed;
@@ -32,14 +31,14 @@ public sealed class TrayIconManager : IDisposable
         _openSettingsAction = openSettingsAction ?? throw new ArgumentNullException(nameof(openSettingsAction));
         _exitApplicationAction = exitApplicationAction ?? throw new ArgumentNullException(nameof(exitApplicationAction));
 
-        _activeIconSource = CreateTrayBadgeBitmap(isActive: true);
-        _pausedIconSource = CreateTrayBadgeBitmap(isActive: false);
+        _activeIconSource = CreateVectorTrayIcon(isActive: true);
+        _pausedIconSource = CreateVectorTrayIcon(isActive: false);
 
         _toggleMenuItem = new MenuItem { FontWeight = FontWeights.SemiBold };
         _toggleMenuItem.Click += (_, _) => _engine.ToggleOverlay();
 
-        _reloadMaskMenuItem = new MenuItem { Header = "Reload Mask" };
-        _reloadMaskMenuItem.Click += (_, _) => _engine.ReloadMask();
+        _rebakeMenuItem = new MenuItem { Header = "Re-bake Saved Layers" };
+        _rebakeMenuItem.Click += (_, _) => _engine.RebakeSavedProfile();
 
         var settingsMenuItem = new MenuItem { Header = "Open Settings..." };
         settingsMenuItem.Click += (_, _) => _openSettingsAction();
@@ -54,7 +53,7 @@ public sealed class TrayIconManager : IDisposable
         }
 
         contextMenu.Items.Add(_toggleMenuItem);
-        contextMenu.Items.Add(_reloadMaskMenuItem);
+        contextMenu.Items.Add(_rebakeMenuItem);
         contextMenu.Items.Add(settingsMenuItem);
         contextMenu.Items.Add(new Separator());
         contextMenu.Items.Add(exitMenuItem);
@@ -88,84 +87,39 @@ public sealed class TrayIconManager : IDisposable
             ? string.Empty
             : _engine.Config.ToggleOverlayHotkey.ToDisplayString();
 
-        _reloadMaskMenuItem.IsEnabled = !string.IsNullOrWhiteSpace(_engine.ActiveProfile.MaskFilePath);
+        _rebakeMenuItem.IsEnabled = !_engine.IsEditMode && _engine.ActiveProfile.Layers.Count > 0;
     }
 
     private static string TruncateTooltip(string text) =>
         text.Length <= 127 ? text : string.Concat(text.AsSpan(0, 124), "...");
 
-    private static ImageSource CreateTrayBadgeBitmap(bool isActive)
+    private static ImageSource CreateVectorTrayIcon(bool isActive)
     {
-        const int size = 32;
-        int stride = size * 4;
-        byte[] pixels = new byte[size * stride];
+        Color rimColor = isActive ? Color.FromRgb(56, 189, 248) : Color.FromRgb(100, 116, 139);
+        Color dotColor = isActive ? Color.FromRgb(16, 185, 129) : Color.FromRgb(245, 158, 11);
 
-        // Outer border & status glow colors (BGRA premultiplied)
-        (byte rRim, byte gRim, byte bRim) = isActive ? ((byte)56, (byte)189, (byte)248) : ((byte)100, (byte)116, (byte)139);
-        (byte rDot, byte gDot, byte bDot) = isActive ? ((byte)16, (byte)185, (byte)129) : ((byte)245, (byte)158, (byte)11);
+        var rimBrush = new SolidColorBrush(rimColor);
+        var screenBrush = new SolidColorBrush(Color.FromRgb(12, 15, 22));
+        var dotBrush = new SolidColorBrush(dotColor);
+        var haloPen = new Pen(new SolidColorBrush(Color.FromRgb(12, 15, 22)), 2.0);
 
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                int idx = (y * stride) + (x * 4);
+        rimBrush.Freeze();
+        screenBrush.Freeze();
+        dotBrush.Freeze();
+        haloPen.Freeze();
 
-                // Monitor screen rectangle [3..28, 5..23]
-                bool inOuterMonitor = x is >= 2 and <= 29 && y is >= 4 and <= 24;
-                bool inInnerScreen = x is >= 4 and <= 27 && y is >= 6 and <= 22;
-                bool inStandNeck = x is >= 14 and <= 17 && y is >= 25 and <= 27;
-                bool inStandBase = x is >= 9 and <= 22 && y is >= 28 and <= 29;
+        var group = new DrawingGroup();
+        // Monitor outer bezel + stand
+        group.Children.Add(new GeometryDrawing(rimBrush, null, new RectangleGeometry(new Rect(2, 4, 28, 20), 3, 3)));
+        group.Children.Add(new GeometryDrawing(screenBrush, null, new RectangleGeometry(new Rect(4.2, 6.2, 23.6, 15.6), 1.5, 1.5)));
+        group.Children.Add(new GeometryDrawing(rimBrush, null, new RectangleGeometry(new Rect(13.5, 24, 5, 3.5))));
+        group.Children.Add(new GeometryDrawing(rimBrush, null, new RectangleGeometry(new Rect(9, 27.5, 14, 2), 1, 1)));
+        // Status indicator badge
+        group.Children.Add(new GeometryDrawing(dotBrush, haloPen, new EllipseGeometry(new Point(24.5, 22.5), 5.5, 5.5)));
 
-                // Status indicator circle at bottom-right (24, 23), r = 5.5
-                float dx = x - 24f;
-                float dy = y - 23f;
-                float dist = MathF.Sqrt(dx * dx + dy * dy);
-
-                if (dist <= 5.2f)
-                {
-                    pixels[idx] = bDot;
-                    pixels[idx + 1] = gDot;
-                    pixels[idx + 2] = rDot;
-                    pixels[idx + 3] = 255;
-                }
-                else if (dist <= 6.6f)
-                {
-                    pixels[idx] = 18;
-                    pixels[idx + 1] = 15;
-                    pixels[idx + 2] = 11;
-                    pixels[idx + 3] = 255;
-                }
-                else if (inInnerScreen)
-                {
-                    // Pure OLED pitch-black screen with dimmed top/bottom bar motif
-                    bool isDimStrip = y <= 9 || y >= 19;
-                    byte shade = isDimStrip ? (byte)8 : (byte)28;
-                    pixels[idx] = (byte)(shade + 8);
-                    pixels[idx + 1] = shade;
-                    pixels[idx + 2] = shade;
-                    pixels[idx + 3] = 255;
-                }
-                else if (inOuterMonitor || inStandNeck || inStandBase)
-                {
-                    pixels[idx] = bRim;
-                    pixels[idx + 1] = gRim;
-                    pixels[idx + 2] = rRim;
-                    pixels[idx + 3] = 255;
-                }
-            }
-        }
-
-        var bitmap = BitmapSource.Create(
-            size,
-            size,
-            96,
-            96,
-            PixelFormats.Pbgra32,
-            null,
-            pixels,
-            stride);
-        bitmap.Freeze();
-        return bitmap;
+        var image = new DrawingImage(group);
+        image.Freeze();
+        return image;
     }
 
     public void Dispose()

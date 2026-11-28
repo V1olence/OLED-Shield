@@ -1,24 +1,27 @@
 using OledHelper.Models;
+using Vortice.Direct2D1;
 
 namespace OledHelper.Abstractions;
 
 /// <summary>
-/// Provides decoded pure-black alpha masks from external files (Phase 1) or live editor surfaces (Phase 3).
+/// Header metadata read from an image file via WIC without decoding pixel arrays on the CPU.
+/// </summary>
+public readonly record struct MaskImageInfo(
+    string FullPath,
+    int Width,
+    int Height,
+    bool HasAlphaChannel);
+
+/// <summary>
+/// GPU-native WIC mask loader. Decodes image frames directly into GPU <see cref="ID2D1Bitmap1"/> textures
+/// with zero CPU pixel iteration.
 /// </summary>
 public interface IMaskSource : IDisposable
 {
-    /// <summary>
-    /// Raised when the watched external mask file is modified on disk.
-    /// </summary>
-    event EventHandler<string>? MaskFileChanged;
+    MaskImageInfo InspectImage(string filePath);
 
-    /// <summary>
-    /// Decodes an image file (PNG with alpha or grayscale luminance map) into a normalized pure-black premultiplied BGRA8 buffer.
-    /// </summary>
-    MaskBuffer LoadFromFile(string filePath, MaskChannelMode channelMode);
-
-    /// <summary>
-    /// Enables or disables automatic filesystem change notifications for the active mask file.
-    /// </summary>
-    void WatchFile(string? filePath, bool enable);
+    ID2D1Bitmap1 LoadGpuBitmap(
+        ID2D1DeviceContext d2dContext,
+        string filePath,
+        out MaskImageInfo imageInfo);
 }

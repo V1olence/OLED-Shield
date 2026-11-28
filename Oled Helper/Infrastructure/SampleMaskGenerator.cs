@@ -1,113 +1,91 @@
 using System.IO;
-using Vortice.WIC;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace OledHelper.Infrastructure;
 
 /// <summary>
-/// Generates a sample PNG alpha mask tailored to a monitor's physical pixel dimensions
-/// (feathered taskbar strip, top browser/title bar strip, and corner HUD vignette zones).
+/// Generates sample standalone PNG mask layer files using hardware-backed vector geometry
+/// (<see cref="DrawingVisual"/> + <see cref="PngBitmapEncoder"/>) with zero CPU pixel iteration.
 /// </summary>
 public static class SampleMaskGenerator
 {
-    public static void GenerateHudAndTaskbarMaskPng(string outputPath, int width, int height)
+    public static void GenerateSolidBarMaskPng(string outputPath, int width, int height, double alpha = 1.0)
+    {
+        RenderGeometryToPng(outputPath, width, height, dc =>
+        {
+            byte a = (byte)Math.Clamp((int)Math.Round(alpha * 255.0), 1, 255);
+            var brush = new SolidColorBrush(Color.FromArgb(a, 0, 0, 0));
+            brush.Freeze();
+            dc.DrawRectangle(brush, null, new Rect(0, 0, width, height));
+        });
+    }
+
+    public static void GenerateRoundedHudMaskPng(string outputPath, int width, int height, double cornerRadius = 24.0)
+    {
+        RenderGeometryToPng(outputPath, width, height, dc =>
+        {
+            var brush = new SolidColorBrush(Color.FromArgb(255, 0, 0, 0));
+            brush.Freeze();
+            dc.DrawRoundedRectangle(brush, null, new Rect(0, 0, width, height), cornerRadius, cornerRadius);
+        });
+    }
+
+    public static void GenerateGrayscaleLuminanceSamplePng(string outputPath, int width, int height)
+    {
+        RenderGeometryToPng(outputPath, width, height, dc =>
+        {
+            var blackBg = new SolidColorBrush(Color.FromArgb(255, 0, 0, 0));
+            var whiteMask = new SolidColorBrush(Color.FromArgb(255, 220, 220, 220));
+            blackBg.Freeze();
+            whiteMask.Freeze();
+
+            dc.DrawRectangle(blackBg, null, new Rect(0, 0, width, height));
+            dc.DrawRectangle(whiteMask, null, new Rect(0, 0, width, height * 0.35));
+        }, PixelFormats.Bgr24);
+    }
+
+    private static void RenderGeometryToPng(
+        string outputPath,
+        int width,
+        int height,
+        Action<DrawingContext> drawAction,
+        PixelFormat? pixelFormat = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
-        width = Math.Clamp(width, 64, 16384);
-        height = Math.Clamp(height, 64, 16384);
+        width = Math.Clamp(width, 16, 8192);
+        height = Math.Clamp(height, 16, 8192);
 
-        string? dir = Path.GetDirectoryName(Path.GetFullPath(outputPath));
+        string fullPath = Path.GetFullPath(outputPath);
+        string? dir = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(dir))
         {
             Directory.CreateDirectory(dir);
         }
 
-        int stride = width * 4;
-        byte[] bgra = new byte[stride * height];
-
-        float topBarHeight = MathF.Max(48f, height * 0.055f);
-        float topFeather = MathF.Max(24f, height * 0.025f);
-
-        float taskbarHeight = MathF.Max(56f, height * 0.055f);
-        float taskbarFeather = MathF.Max(24f, height * 0.025f);
-
-        // Minimap / corner static HUD sample zone (bottom-right)
-        float hudCenterX = width * 0.89f;
-        float hudCenterY = height * 0.82f;
-        float hudRadius = MathF.Min(width, height) * 0.11f;
-
-        for (int y = 0; y < height; y++)
+        var visual = new DrawingVisual();
+        using (DrawingContext dc = visual.RenderOpen())
         {
-            float topAlpha = 0f;
-            if (y < topBarHeight)
-            {
-                topAlpha = 0.85f;
-            }
-            else if (y < topBarHeight + topFeather)
-            {
-                float t = (y - topBarHeight) / topFeather;
-                topAlpha = 0.85f * SmoothStep(1f - t);
-            }
-
-            float bottomDist = (height - 1) - y;
-            float bottomAlpha = 0f;
-            if (bottomDist < taskbarHeight)
-            {
-                bottomAlpha = 0.92f;
-            }
-            else if (bottomDist < taskbarHeight + taskbarFeather)
-            {
-                float t = (bottomDist - taskbarHeight) / taskbarFeather;
-                bottomAlpha = 0.92f * SmoothStep(1f - t);
-            }
-
-            float barAlpha = MathF.Max(topAlpha, bottomAlpha);
-            int rowOffset = y * stride;
-
-            for (int x = 0; x < width; x++)
-            {
-                float alpha = barAlpha;
-
-                float dx = x - hudCenterX;
-                float dy = y - hudCenterY;
-                float dist = MathF.Sqrt(dx * dx + dy * dy);
-                if (dist < hudRadius)
-                {
-                    float radial = 1f - (dist / hudRadius);
-                    alpha = MathF.Max(alpha, 0.75f * SmoothStep(radial));
-                }
-
-                byte aByte = (byte)Math.Clamp((int)MathF.Round(alpha * 255f), 0, 255);
-                int idx = rowOffset + (x * 4);
-                bgra[idx] = 0;     // B
-                bgra[idx + 1] = 0; // G
-                bgra[idx + 2] = 0; // R
-                bgra[idx + 3] = aByte;
-            }
+            drawAction(dc);
         }
 
-        EncodeBgraPng(outputPath, width, height, stride, bgra);
-    }
+        var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(visual);
+        rtb.Freeze();
 
-    public static void EncodeBgraPng(string outputPath, int width, int height, int stride, byte[] bgraPixels)
-    {
-        using var wicFactory = new IWICImagingFactory();
-        using var stream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.Read);
-        using IWICBitmapEncoder encoder = wicFactory.CreateEncoder(ContainerFormat.Png, stream);
-        using IWICBitmapFrameEncode frame = encoder.CreateNewFrame(out _);
+        BitmapSource sourceToEncode = rtb;
+        if (pixelFormat is { } targetFmt && targetFmt != PixelFormats.Pbgra32)
+        {
+            var converted = new FormatConvertedBitmap(rtb, targetFmt, null, 0);
+            converted.Freeze();
+            sourceToEncode = converted;
+        }
 
-        frame.Initialize();
-        frame.SetSize((uint)width, (uint)height);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(sourceToEncode));
 
-        Guid pixelFormat = PixelFormat.Format32bppBGRA;
-        frame.SetPixelFormat(ref pixelFormat);
-        frame.WritePixels((uint)height, (uint)stride, bgraPixels);
-        frame.Commit();
-        encoder.Commit();
-    }
-
-    private static float SmoothStep(float t)
-    {
-        t = Math.Clamp(t, 0f, 1f);
-        return t * t * (3f - 2f * t);
+        using var fileStream = new FileStream(fullPath, FileMode.Create, FileAccess.Write, FileShare.Read);
+        encoder.Save(fileStream);
     }
 }

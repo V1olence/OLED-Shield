@@ -14,6 +14,7 @@ public partial class App : Application
 {
     private IConfigStore? _configStore;
     private IDisplayMonitorService? _monitorService;
+    private IMaskSource? _maskSource;
     private OverlayEngine? _overlayEngine;
     private TrayIconManager? _trayIconManager;
     private SettingsWindow? _settingsWindow;
@@ -30,7 +31,7 @@ public partial class App : Application
         DimmingProfile activeProfile = profileRepository.GetActive();
         MonitorDescriptor targetMonitor = _monitorService.ResolveTargetMonitor(activeProfile.TargetMonitorDeviceName);
 
-        var maskSource = new WicMaskSource();
+        _maskSource = new WicMaskSource();
         var hotkeyService = new GlobalHotkeyService();
         var overlayWindow = new Win32OverlayWindow(targetMonitor);
         var renderer = new DCompOverlayRenderer();
@@ -38,7 +39,7 @@ public partial class App : Application
         _overlayEngine = new OverlayEngine(
             Dispatcher,
             _monitorService,
-            maskSource,
+            _maskSource,
             profileRepository,
             overlayWindow,
             renderer,
@@ -51,9 +52,8 @@ public partial class App : Application
             OpenSettingsWindow,
             ExitApplication);
 
-        // Open Settings automatically on first launch when no mask image has been configured yet.
-        if (string.IsNullOrWhiteSpace(activeProfile.MaskFilePath) ||
-            e.Args.Contains("--settings", StringComparer.OrdinalIgnoreCase))
+        bool forceSettings = e.Args.Contains("--settings", StringComparer.OrdinalIgnoreCase);
+        if (!config.StartMinimizedToTray || forceSettings)
         {
             OpenSettingsWindow();
         }
@@ -61,7 +61,7 @@ public partial class App : Application
 
     private void OpenSettingsWindow()
     {
-        if (_overlayEngine is null || _monitorService is null || _configStore is null)
+        if (_overlayEngine is null || _monitorService is null || _maskSource is null || _configStore is null)
         {
             return;
         }
@@ -76,9 +76,16 @@ public partial class App : Application
             return;
         }
 
-        var viewModel = new SettingsViewModel(_overlayEngine, _monitorService, _configStore);
+        var viewModel = new SettingsViewModel(_overlayEngine, _monitorService, _maskSource, _configStore);
         _settingsWindow = new SettingsWindow(viewModel);
-        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Closed += (_, _) =>
+        {
+            if (_overlayEngine.IsEditMode)
+            {
+                _overlayEngine.CancelEditMode();
+            }
+            _settingsWindow = null;
+        };
         _settingsWindow.Show();
         _settingsWindow.Activate();
     }

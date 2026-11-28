@@ -7,6 +7,7 @@ namespace OledHelper.UI;
 public partial class SettingsWindow : Window
 {
     private readonly SettingsViewModel _viewModel;
+    private LivePreviewWindow? _livePreviewWindow;
 
     public SettingsWindow(SettingsViewModel viewModel)
     {
@@ -14,10 +15,60 @@ public partial class SettingsWindow : Window
         _viewModel = viewModel;
         DataContext = _viewModel;
         InitializeComponent();
+
+        _viewModel.RequestLivePreviewToggle += OnRequestLivePreviewToggle;
+        _viewModel.RequestCloseLivePreview += OnRequestCloseLivePreview;
     }
+
+    public bool IsLivePreviewWindowOpen => _livePreviewWindow is not null;
+    public LivePreviewWindow? ActiveLivePreviewWindow => _livePreviewWindow;
+
+    public void ToggleLivePreviewWindow()
+    {
+        if (_livePreviewWindow is not null)
+        {
+            CloseLivePreviewWindow();
+            return;
+        }
+
+        _livePreviewWindow = new LivePreviewWindow(_viewModel)
+        {
+            Left = Left + Width + 12,
+            Top = Top
+        };
+        _livePreviewWindow.Closed += (_, _) =>
+        {
+            _livePreviewWindow = null;
+            _viewModel.IsLivePreviewOpen = false;
+        };
+
+        _viewModel.IsLivePreviewOpen = true;
+        _livePreviewWindow.Show();
+    }
+
+    public void CloseLivePreviewWindow()
+    {
+        if (_livePreviewWindow is null)
+        {
+            _viewModel.IsLivePreviewOpen = false;
+            return;
+        }
+
+        LivePreviewWindow toClose = _livePreviewWindow;
+        _livePreviewWindow = null;
+        _viewModel.IsLivePreviewOpen = false;
+        toClose.Close();
+    }
+
+    private void OnRequestLivePreviewToggle(object? sender, EventArgs e) => ToggleLivePreviewWindow();
+
+    private void OnRequestCloseLivePreview(object? sender, EventArgs e) => CloseLivePreviewWindow();
 
     protected override void OnClosed(EventArgs e)
     {
+        CloseLivePreviewWindow();
+        _viewModel.RequestLivePreviewToggle -= OnRequestLivePreviewToggle;
+        _viewModel.RequestCloseLivePreview -= OnRequestCloseLivePreview;
         _viewModel.Detach();
         base.OnClosed(e);
     }
@@ -43,7 +94,6 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        // Wait until a non-modifier trigger key is pressed
         if (key is Key.LeftCtrl or Key.RightCtrl or
             Key.LeftAlt or Key.RightAlt or
             Key.LeftShift or Key.RightShift or

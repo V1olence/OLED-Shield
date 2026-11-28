@@ -5,15 +5,32 @@ namespace OledHelper.Models;
 /// </summary>
 public sealed class AppConfig
 {
-    public int SchemaVersion { get; set; } = 1;
+    public int SchemaVersion { get; set; } = 3;
     public bool IsOverlayEnabled { get; set; } = true;
-    public bool WatchMaskFileChanges { get; set; } = true;
+
+    /// <summary>
+    /// When true, launching the app initializes the tray icon and activates the baked overlay silently.
+    /// When false, launching the app immediately opens the Settings window.
+    /// </summary>
+    public bool StartMinimizedToTray { get; set; } = true;
+
+    /// <summary>
+    /// Optional path to a custom reference image (e.g., in-game HUD screenshot) displayed behind layers
+    /// inside the Live Layer Preview window. Only decoded while the preview window is open.
+    /// </summary>
+    public string? PreviewBackgroundImagePath { get; set; }
+
     public HotkeyBinding ToggleOverlayHotkey { get; set; } = HotkeyBinding.DefaultToggle;
     public Guid ActiveProfileId { get; set; }
     public List<DimmingProfile> Profiles { get; set; } = [];
 
     public DimmingProfile GetOrCreateActiveProfile()
     {
+        foreach (DimmingProfile p in Profiles)
+        {
+            p.MigrateLegacyFieldsIfNeeded();
+        }
+
         DimmingProfile? active = Profiles.FirstOrDefault(p => p.Id == ActiveProfileId)
             ?? Profiles.FirstOrDefault();
 
