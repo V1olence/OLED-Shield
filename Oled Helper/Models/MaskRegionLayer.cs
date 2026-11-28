@@ -44,7 +44,7 @@ public sealed class MaskRegionLayer
     /// </summary>
     public int CachedImageHeight { get; set; }
 
-    public MaskChannelMode ChannelMode { get; set; } = MaskChannelMode.Auto;
+    public MaskChannelMode ChannelMode { get; set; } = MaskChannelMode.AlphaChannel;
 
     /// <summary>
     /// When true, <see cref="DimmingStrength"/> strictly overrides <see cref="DimmingProfile.GlobalDimmingStrength"/>.
@@ -53,9 +53,33 @@ public sealed class MaskRegionLayer
     public double DimmingStrength { get; set; } = 0.65;
 
     /// <summary>
-    /// When true, <see cref="FeatherSizePx"/> and <see cref="FeatherStrength"/> strictly override global defaults.
+    /// When true, <see cref="FeatherSizePx"/> strictly overrides <see cref="DimmingProfile.GlobalFeatherSizePx"/>.
     /// </summary>
-    public bool OverrideFeather { get; set; }
+    public bool OverrideFeatherSize { get; set; }
+
+    /// <summary>
+    /// When true, <see cref="FeatherStrength"/> strictly overrides <see cref="DimmingProfile.GlobalFeatherStrength"/>.
+    /// </summary>
+    public bool OverrideFeatherStrength { get; set; }
+
+    /// <summary>
+    /// Legacy migration-only compatibility property so older profile.json files with "OverrideFeather": true
+    /// enable both <see cref="OverrideFeatherSize"/> and <see cref="OverrideFeatherStrength"/>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? OverrideFeather
+    {
+        get => null;
+        set
+        {
+            if (value == true)
+            {
+                OverrideFeatherSize = true;
+                OverrideFeatherStrength = true;
+            }
+        }
+    }
+
     public int FeatherSizePx { get; set; } = 36;
     public double FeatherStrength { get; set; } = 0.60;
 
@@ -76,10 +100,10 @@ public sealed class MaskRegionLayer
         Math.Clamp(OverrideDimming ? DimmingStrength : globalDimming, 0.0, 1.0);
 
     public int ResolveEffectiveFeatherSize(int globalFeatherSizePx) =>
-        Math.Clamp(OverrideFeather ? FeatherSizePx : globalFeatherSizePx, 0, 300);
+        Math.Clamp(OverrideFeatherSize ? FeatherSizePx : globalFeatherSizePx, 0, 300);
 
     public double ResolveEffectiveFeatherStrength(double globalFeatherStrength) =>
-        Math.Clamp(OverrideFeather ? FeatherStrength : globalFeatherStrength, 0.0, 1.0);
+        Math.Clamp(OverrideFeatherStrength ? FeatherStrength : globalFeatherStrength, 0.0, 1.0);
 
     public MaskRegionLayer Clone() => new()
     {
@@ -94,10 +118,11 @@ public sealed class MaskRegionLayer
         ReferenceMonitorHeight = ReferenceMonitorHeight,
         CachedImageWidth = CachedImageWidth,
         CachedImageHeight = CachedImageHeight,
-        ChannelMode = ChannelMode,
+        ChannelMode = MaskChannelMode.AlphaChannel,
         OverrideDimming = OverrideDimming,
         DimmingStrength = DimmingStrength,
-        OverrideFeather = OverrideFeather,
+        OverrideFeatherSize = OverrideFeatherSize,
+        OverrideFeatherStrength = OverrideFeatherStrength,
         FeatherSizePx = FeatherSizePx,
         FeatherStrength = FeatherStrength
     };

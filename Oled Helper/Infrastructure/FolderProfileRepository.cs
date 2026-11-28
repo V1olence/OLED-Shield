@@ -16,6 +16,7 @@ public sealed class FolderProfileRepository : IProfileRepository
     public const string DefaultProfileName = "Default";
     public const string ProfileJsonFileName = "profile.json";
     public const string BakedOverlayFileName = "baked_overlay.png";
+    public const string PreviewBackgroundBaseName = "preview_background";
     public const string MasksFolderName = "Masks";
 
     private static readonly HashSet<string> ReservedFolderNames = new(StringComparer.OrdinalIgnoreCase)
@@ -194,6 +195,56 @@ public sealed class FolderProfileRepository : IProfileRepository
         return Path.GetFullPath(Path.Combine(profileDir, storedPath));
     }
 
+    public string? ImportPreviewBackgroundIntoProfile(string profileName, string? sourceFilePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileName);
+        string profileDir = GetProfileDirectory(profileName);
+        Directory.CreateDirectory(profileDir);
+
+        if (string.IsNullOrWhiteSpace(sourceFilePath))
+        {
+            DeleteExistingPreviewBackgroundFiles(profileDir, keepFilePath: null);
+            return null;
+        }
+
+        string resolvedSource = ResolveLayerMaskPath(profileName, sourceFilePath);
+        if (!File.Exists(resolvedSource))
+        {
+            return null;
+        }
+
+        string ext = Path.GetExtension(resolvedSource);
+        if (string.IsNullOrWhiteSpace(ext))
+        {
+            ext = ".png";
+        }
+
+        string fileName = $"{PreviewBackgroundBaseName}{ext.ToLowerInvariant()}";
+        string destPath = Path.GetFullPath(Path.Combine(profileDir, fileName));
+
+        if (!string.Equals(Path.GetFullPath(resolvedSource), destPath, StringComparison.OrdinalIgnoreCase))
+        {
+            File.Copy(resolvedSource, destPath, overwrite: true);
+        }
+
+        DeleteExistingPreviewBackgroundFiles(profileDir, keepFilePath: destPath);
+        return fileName;
+    }
+
+    private static void DeleteExistingPreviewBackgroundFiles(string profileDir, string? keepFilePath)
+    {
+        if (!Directory.Exists(profileDir)) return;
+        foreach (string existing in Directory.GetFiles(profileDir, $"{PreviewBackgroundBaseName}.*"))
+        {
+            if (keepFilePath is not null &&
+                string.Equals(Path.GetFullPath(existing), keepFilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            try { File.Delete(existing); } catch { /* Best effort */ }
+        }
+    }
+
     public DimmingProfile CreateProfile(string profileName, bool copyFromActive = false)
     {
         if (!TryValidateProfileName(profileName, out string cleanName, out string? error))
@@ -249,6 +300,15 @@ public sealed class FolderProfileRepository : IProfileRepository
                 {
                     created.BakedWidth = 0;
                     created.BakedHeight = 0;
+                }
+
+                // Copy profile-specific preview background image if present
+                if (!string.IsNullOrWhiteSpace(source.PreviewBackgroundImagePath))
+                {
+                    string resolvedBg = ResolveLayerMaskPath(source.Name, source.PreviewBackgroundImagePath);
+                    created.PreviewBackgroundImagePath = File.Exists(resolvedBg)
+                        ? ImportPreviewBackgroundIntoProfile(cleanName, resolvedBg)
+                        : null;
                 }
             }
             else

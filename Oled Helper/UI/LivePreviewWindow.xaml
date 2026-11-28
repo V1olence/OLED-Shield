@@ -4,16 +4,19 @@
         xmlns:ui="clr-namespace:OledHelper.UI"
         Title="OLED Helper — Live Layer Preview"
         Icon="pack://application:,,,/Assets/app.ico"
-        Width="680"
-        Height="470"
-        MinWidth="460"
-        MinHeight="320"
-        WindowStartupLocation="Manual"
+        Width="1120"
+        Height="740"
+        MinWidth="840"
+        MinHeight="540"
+        WindowStartupLocation="CenterScreen"
         Background="#0B0D10"
         Foreground="#E2E8F0"
         FontFamily="Segoe UI">
 
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <!-- Dark ScrollBar Thumb & ScrollBar -->
         <Style x:Key="DarkScrollBarThumb" TargetType="Thumb">
             <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="IsTabStop" Value="False" />
@@ -44,7 +47,7 @@
             <Setter Property="OverridesDefaultStyle" Value="True" />
             <Style.Triggers>
                 <Trigger Property="Orientation" Value="Vertical">
-                    <Setter Property="Width" Value="12" />
+                    <Setter Property="Width" Value="10" />
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ScrollBar">
@@ -71,7 +74,7 @@
                     </Setter>
                 </Trigger>
                 <Trigger Property="Orientation" Value="Horizontal">
-                    <Setter Property="Height" Value="12" />
+                    <Setter Property="Height" Value="10" />
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ScrollBar">
@@ -99,55 +102,1200 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+
+        <!-- Buttons -->
+        <Style x:Key="DarkButton" TargetType="Button">
+            <Setter Property="Background" Value="#1E2633" />
+            <Setter Property="Foreground" Value="#E2E8F0" />
+            <Setter Property="BorderBrush" Value="#334155" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#293446" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#475569" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#161D27" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.40" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SubtleButton" TargetType="Button" BasedOn="{StaticResource DarkButton}">
+            <Setter Property="Background" Value="#151B24" />
+            <Setter Property="Foreground" Value="#CBD5E1" />
+            <Setter Property="BorderBrush" Value="#2D3748" />
+        </Style>
+
+        <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource DarkButton}">
+            <Setter Property="Background" Value="#0284C7" />
+            <Setter Property="BorderBrush" Value="#38BDF8" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#0369A1" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#075985" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Custom Dark CheckBox -->
+        <Style x:Key="OledCheckBox" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#E2E8F0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent">
+                            <Border x:Name="Box"
+                                    Width="15"
+                                    Height="15"
+                                    CornerRadius="3.5"
+                                    Background="#0B0D10"
+                                    BorderBrush="#475569"
+                                    BorderThickness="1"
+                                    VerticalAlignment="Center">
+                                <Path x:Name="Mark"
+                                      Data="M 2.2 7.2 L 5.6 10.6 L 12.2 3.6"
+                                      Stroke="#FFFFFF"
+                                      StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Visibility="Collapsed" />
+                            </Border>
+                            <ContentPresenter x:Name="ContentSite"
+                                              Margin="6,0,0,0"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Content" Value="{x:Null}">
+                                <Setter TargetName="ContentSite" Property="Margin" Value="0" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#38BDF8" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="#0284C7" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#38BDF8" />
+                                <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Custom Dark Slider (Cyan Default & Amber Override) -->
+        <Style x:Key="OledSliderThumbCyan" TargetType="Thumb">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Ellipse x:Name="Knob"
+                                 Fill="#38BDF8"
+                                 Stroke="#0284C7"
+                                 StrokeThickness="1.5" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Knob" Property="Fill" Value="#7DD3FC" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="OledSliderThumbAmber" TargetType="Thumb">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Ellipse x:Name="Knob"
+                                 Fill="#FACC15"
+                                 Stroke="#CA8A04"
+                                 StrokeThickness="1.5" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Knob" Property="Fill" Value="#FDE047" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <ControlTemplate x:Key="OledSliderCyanTemplate" TargetType="Slider">
+            <Grid VerticalAlignment="Center" Height="16" Background="Transparent">
+                <Border Height="4"
+                        Background="#232B38"
+                        CornerRadius="2"
+                        VerticalAlignment="Center" />
+                <Track x:Name="PART_Track">
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command="Slider.DecreaseLarge" Opacity="0" Focusable="False" />
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                        <Thumb Style="{StaticResource OledSliderThumbCyan}" />
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton>
+                        <RepeatButton Command="Slider.IncreaseLarge" Opacity="0" Focusable="False" />
+                    </Track.IncreaseRepeatButton>
+                </Track>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.40" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+
+        <ControlTemplate x:Key="OledSliderAmberTemplate" TargetType="Slider">
+            <Grid VerticalAlignment="Center" Height="16" Background="Transparent">
+                <Border Height="4"
+                        Background="#232B38"
+                        CornerRadius="2"
+                        VerticalAlignment="Center" />
+                <Track x:Name="PART_Track">
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command="Slider.DecreaseLarge" Opacity="0" Focusable="False" />
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                        <Thumb Style="{StaticResource OledSliderThumbAmber}" />
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton>
+                        <RepeatButton Command="Slider.IncreaseLarge" Opacity="0" Focusable="False" />
+                    </Track.IncreaseRepeatButton>
+                </Track>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.40" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+
+        <Style x:Key="OledSlider" TargetType="Slider">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="IsMoveToPointEnabled" Value="True" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template" Value="{StaticResource OledSliderCyanTemplate}" />
+        </Style>
+
+        <!-- Numeric Spinner Stepper RepeatButton -->
+        <Style x:Key="SpinnerArrowButton" TargetType="RepeatButton">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Delay" Value="350" />
+            <Setter Property="Interval" Value="55" />
+            <Setter Property="Foreground" Value="#64748B" />
+            <Setter Property="FontSize" Value="7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Padding" Value="2,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#38BDF8" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Foreground" Value="#7DD3FC" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Numeric Inner TextBox -->
+        <Style x:Key="SpinnerInnerTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="#F1F5F9" />
+            <Setter Property="CaretBrush" Value="#38BDF8" />
+            <Setter Property="SelectionBrush" Value="#1E3A5F" />
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+
+        <!-- Inline Editable Layer Name TextBox -->
+        <Style x:Key="LayerNameTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#F8FAFC" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CaretBrush" Value="#38BDF8" />
+            <Setter Property="SelectionBrush" Value="#1E3A5F" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#13171E" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#13171E" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#38BDF8" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- [Global] / [⚡ Override] Badge Button Base -->
+        <Style x:Key="ModeBadgeButtonBase" TargetType="Button">
+            <Setter Property="Background" Value="#17202E" />
+            <Setter Property="BorderBrush" Value="#2D3B4E" />
+            <Setter Property="Foreground" Value="#38BDF8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#38BDF8" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Delete Layer X Button -->
+        <Style x:Key="DeleteLayerButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#F87171" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2A1215" />
+                                <Setter Property="Foreground" Value="#FCA5A5" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.35" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Collapse / Open Settings Link Button -->
+        <Style x:Key="CollapseToggleButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#94A3B8" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" Padding="0,2">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#F8FAFC" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Layer Visibility Eye Toggle (Open Eye = Visible, Closed Eye = Hidden) -->
+        <Style x:Key="LayerVisibilityEyeToggle" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="EyeBd"
+                                Width="22"
+                                Height="22"
+                                CornerRadius="4"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="1">
+                            <Grid Width="16" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <!-- Open Eye (IsChecked == True) -->
+                                <Canvas x:Name="OpenEyeIcon" Width="16" Height="14" Visibility="Collapsed">
+                                    <Path x:Name="OpenEyeOutline"
+                                          Data="M 1,7 C 2.9,3.4 5.4,2.2 8,2.2 C 10.6,2.2 13.1,3.4 15,7 C 13.1,10.6 10.6,11.8 8,11.8 C 5.4,11.8 2.9,10.6 1,7 Z"
+                                          Stroke="#38BDF8"
+                                          StrokeThickness="1.4"
+                                          StrokeLineJoin="Round" />
+                                    <Ellipse x:Name="OpenEyePupil"
+                                             Canvas.Left="5.8"
+                                             Canvas.Top="4.8"
+                                             Width="4.4"
+                                             Height="4.4"
+                                             Fill="#38BDF8" />
+                                </Canvas>
+
+                                <!-- Closed Eye (IsChecked == False) -->
+                                <Canvas x:Name="ClosedEyeIcon" Width="16" Height="14" Visibility="Visible">
+                                    <Path x:Name="ClosedEyePath"
+                                          Data="M 1.5,5.6 C 3.5,8.8 5.7,9.7 8,9.7 C 10.3,9.7 12.5,8.8 14.5,5.6 M 4.2,8.2 L 3.0,10.4 M 8,9.7 L 8,12.1 M 11.8,8.2 L 13.0,10.4"
+                                          Stroke="#64748B"
+                                          StrokeThickness="1.4"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round" />
+                                </Canvas>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="OpenEyeIcon" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="ClosedEyeIcon" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="EyeBd" Property="Background" Value="#1E2633" />
+                                <Setter TargetName="ClosedEyePath" Property="Stroke" Value="#94A3B8" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="True" />
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="OpenEyeOutline" Property="Stroke" Value="#7DD3FC" />
+                                <Setter TargetName="OpenEyePupil" Property="Fill" Value="#7DD3FC" />
+                            </MultiTrigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="EyeBd" Property="Opacity" Value="0.40" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
+    <!-- Main Two-Column Workspace -->
     <Grid Margin="14,12,14,12">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="284" />
+            <ColumnDefinition Width="14" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
-        <!-- Header Bar -->
-        <Grid Grid.Row="0" Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        <!-- ================= LEFT SIDEBAR ================= -->
+        <Grid Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="Live Layer Preview"
-                           FontSize="13"
-                           FontWeight="SemiBold"
-                           Foreground="#F8FAFC" />
-                <TextBlock Text="{Binding MonitorGridDimensionsLabel}"
-                           FontSize="12"
-                           Foreground="#38BDF8"
-                           Margin="10,0,0,0"
-                           VerticalAlignment="Center" />
-            </StackPanel>
-
-            <Button Grid.Column="1"
-                    Content="✕ Close Preview"
-                    Click="ClosePreview_Click"
-                    Background="#1E2633"
-                    Foreground="#E2E8F0"
-                    BorderBrush="#334155"
+            <!-- 1. Global Settings Block -->
+            <Border Grid.Row="0"
+                    Background="#13171E"
+                    BorderBrush="#232B38"
                     BorderThickness="1"
-                    Padding="10,4"
-                    Cursor="Hand" />
+                    CornerRadius="8"
+                    Padding="12,10">
+                <StackPanel>
+                    <TextBlock Text="Global Settings"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               Foreground="#F8FAFC"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,8" />
+
+                    <!-- Global Dimming -->
+                    <TextBlock Text="Dimming:" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="68" />
+                        </Grid.ColumnDefinitions>
+                        <Slider Grid.Column="0"
+                                Style="{StaticResource OledSlider}"
+                                Minimum="0"
+                                Maximum="100"
+                                Value="{Binding EditGlobalDimmingPercent, Mode=TwoWay}" />
+                        <Border Grid.Column="2"
+                                Background="#0B0E14"
+                                BorderBrush="#2D3748"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Height="24"
+                                Padding="4,0,5,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
+                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalDimmingUpCommand}" />
+                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalDimmingDownCommand}" />
+                                </StackPanel>
+                                <TextBox Grid.Column="1"
+                                         Style="{StaticResource SpinnerInnerTextBox}"
+                                         Foreground="#38BDF8"
+                                         FontWeight="SemiBold"
+                                         Text="{Binding EditGlobalDimmingPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         KeyDown="NumericTextBox_KeyDown" />
+                                <TextBlock Grid.Column="2"
+                                           Text="%"
+                                           FontFamily="Consolas"
+                                           FontSize="11.5"
+                                           Foreground="#94A3B8"
+                                           VerticalAlignment="Center"
+                                           Margin="3,0,0,0" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <Border Height="1" Background="#232B38" Margin="0,8" />
+
+                    <!-- Global Gradient Size -->
+                    <TextBlock Text="Gradient Size:" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="68" />
+                        </Grid.ColumnDefinitions>
+                        <Slider Grid.Column="0"
+                                Style="{StaticResource OledSlider}"
+                                Minimum="0"
+                                Maximum="200"
+                                Value="{Binding EditGlobalFeatherSizePx, Mode=TwoWay}" />
+                        <Border Grid.Column="2"
+                                Background="#0B0E14"
+                                BorderBrush="#2D3748"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Height="24"
+                                Padding="4,0,5,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
+                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalFeatherSizeUpCommand}" />
+                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalFeatherSizeDownCommand}" />
+                                </StackPanel>
+                                <TextBox Grid.Column="1"
+                                         Style="{StaticResource SpinnerInnerTextBox}"
+                                         Text="{Binding EditGlobalFeatherSizePx, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         KeyDown="NumericTextBox_KeyDown" />
+                                <TextBlock Grid.Column="2"
+                                           Text="px"
+                                           FontFamily="Consolas"
+                                           FontSize="11.5"
+                                           Foreground="#94A3B8"
+                                           VerticalAlignment="Center"
+                                           Margin="2,0,0,0" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <Border Height="1" Background="#232B38" Margin="0,8" />
+
+                    <!-- Global Gradient Strength -->
+                    <TextBlock Text="Gradient Strength:" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="68" />
+                        </Grid.ColumnDefinitions>
+                        <Slider Grid.Column="0"
+                                Style="{StaticResource OledSlider}"
+                                Minimum="0"
+                                Maximum="100"
+                                Value="{Binding EditGlobalFeatherStrengthPercent, Mode=TwoWay}" />
+                        <Border Grid.Column="2"
+                                Background="#0B0E14"
+                                BorderBrush="#2D3748"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Height="24"
+                                Padding="4,0,5,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
+                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalFeatherStrengthUpCommand}" />
+                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalFeatherStrengthDownCommand}" />
+                                </StackPanel>
+                                <TextBox Grid.Column="1"
+                                         Style="{StaticResource SpinnerInnerTextBox}"
+                                         Text="{Binding EditGlobalFeatherStrengthPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         KeyDown="NumericTextBox_KeyDown" />
+                                <TextBlock Grid.Column="2"
+                                           Text="%"
+                                           FontFamily="Consolas"
+                                           FontSize="11.5"
+                                           Foreground="#94A3B8"
+                                           VerticalAlignment="Center"
+                                           Margin="3,0,0,0" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 2. Layers Container Card -->
+            <Border Grid.Row="1"
+                    Background="#13171E"
+                    BorderBrush="#232B38"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="10"
+                    Margin="0,10,0,10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- + Add Layer Button (Opens .png dialog, always AlphaChannel) -->
+                    <Button Grid.Row="0"
+                            Content="+ Add Layer"
+                            Command="{Binding AddLayerFromFileCommand}"
+                            Style="{StaticResource DarkButton}"
+                            FontWeight="SemiBold"
+                            Padding="0,6"
+                            Margin="0,0,0,10" />
+
+                    <!-- Scrollable Draggable Layer Cards List -->
+                    <ScrollViewer x:Name="LayersScrollViewer"
+                                  Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  PreviewMouseMove="LayersScrollViewer_PreviewMouseMove"
+                                  PreviewMouseLeftButtonUp="LayersScrollViewer_PreviewMouseLeftButtonUp"
+                                  LostMouseCapture="LayersScrollViewer_LostMouseCapture">
+                        <ScrollViewer.Resources>
+                            <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
+                        </ScrollViewer.Resources>
+
+                        <StackPanel>
+                            <Border Visibility="{Binding HasNoEditLayers, Converter={StaticResource BoolToVis}}"
+                                    BorderBrush="#232B38"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="12,24">
+                                <TextBlock Text="No layers added yet.&#x0a;Click '+ Add Layer' to select a .png mask."
+                                           TextAlignment="Center"
+                                           Foreground="#64748B"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap" />
+                            </Border>
+
+                            <ItemsControl x:Name="LayersItemsControl"
+                                          ItemsSource="{Binding EditLayers}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type ui:LayerItemViewModel}">
+                                        <Border Background="#0B0E14"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="9,8"
+                                                Margin="0,0,2,8"
+                                                PreviewMouseDown="LayerCard_PreviewMouseDown"
+                                                MouseLeftButtonDown="LayerCard_MouseLeftButtonDown">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="BorderBrush" Value="#232B38" />
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="BorderBrush" Value="#334155" />
+                                                        </Trigger>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="BorderBrush" Value="#38BDF8" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+
+                                            <StackPanel>
+                                                <!-- Layer Header: Drag Grip + Checkbox + Lock + Editable Name + Delete X -->
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- Drag Handle -->
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="⋮⋮"
+                                                               Foreground="#475569"
+                                                               FontSize="11"
+                                                               FontWeight="Bold"
+                                                               VerticalAlignment="Center"
+                                                               Margin="0,0,5,0"
+                                                               Cursor="SizeNS"
+                                                               ToolTip="Drag card up/down to reorder layer priority" />
+
+                                                    <!-- Show / Hide Layer Eye Toggle -->
+                                                    <CheckBox Grid.Column="1"
+                                                              Style="{StaticResource LayerVisibilityEyeToggle}"
+                                                              IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                              IsEnabled="{Binding IsUnlocked}"
+                                                              VerticalAlignment="Center"
+                                                              Margin="0,0,4,0"
+                                                              ToolTip="Show / hide layer" />
+
+                                                    <!-- Lock Toggle Button -->
+                                                    <Button Grid.Column="2"
+                                                            Command="{Binding ToggleLockCommand}"
+                                                            Cursor="Hand"
+                                                            Margin="0,0,4,0"
+                                                            ToolTip="Lock / unlock layer">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border x:Name="LockBd"
+                                                                        CornerRadius="4"
+                                                                        Padding="4,2"
+                                                                        BorderThickness="1"
+                                                                        Background="Transparent"
+                                                                        BorderBrush="Transparent">
+                                                                    <TextBlock x:Name="LockGlyph"
+                                                                               Text="🔓"
+                                                                               FontSize="11"
+                                                                               Foreground="#64748B"
+                                                                               VerticalAlignment="Center" />
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="LockBd" Property="Background" Value="#1E2633" />
+                                                                    </Trigger>
+                                                                    <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                                                                        <Setter TargetName="LockBd" Property="Background" Value="#252014" />
+                                                                        <Setter TargetName="LockBd" Property="BorderBrush" Value="#CA8A04" />
+                                                                        <Setter TargetName="LockGlyph" Property="Text" Value="🔒" />
+                                                                        <Setter TargetName="LockGlyph" Property="Foreground" Value="#FACC15" />
+                                                                    </DataTrigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                    </Button>
+
+                                                    <!-- Editable Layer Name -->
+                                                    <TextBox Grid.Column="3"
+                                                             Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                             IsEnabled="{Binding IsUnlocked}"
+                                                             KeyDown="NumericTextBox_KeyDown">
+                                                        <TextBox.Style>
+                                                            <Style TargetType="TextBox" BasedOn="{StaticResource LayerNameTextBox}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                                                        <Setter Property="Foreground" Value="#64748B" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBox.Style>
+                                                    </TextBox>
+
+                                                    <!-- Delete X Button -->
+                                                    <Button Grid.Column="4"
+                                                            Content="✕"
+                                                            Command="{Binding DeleteLayerCommand}"
+                                                            Style="{StaticResource DeleteLayerButton}"
+                                                            Margin="4,0,0,0"
+                                                            ToolTip="Delete layer" />
+                                                </Grid>
+
+                                                <!-- Expanded Layer Settings -->
+                                                <StackPanel Visibility="{Binding IsSettingsExpanded, Converter={StaticResource BoolToVis}}"
+                                                            Margin="0,8,0,0">
+
+                                                    <!-- X(px) / Y(px) Row -->
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="8" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <TextBlock Grid.Column="0"
+                                                                   Text="X(px):"
+                                                                   FontSize="11.5"
+                                                                   Foreground="#94A3B8"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="0,0,4,0" />
+                                                        <Border Grid.Column="1"
+                                                                Background="#13171E"
+                                                                BorderBrush="#2D3748"
+                                                                BorderThickness="1"
+                                                                CornerRadius="4"
+                                                                Height="23"
+                                                                Padding="3,0,5,0"
+                                                                IsEnabled="{Binding IsUnlocked}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
+                                                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepOffsetXUpCommand}" />
+                                                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepOffsetXDownCommand}" />
+                                                                </StackPanel>
+                                                                <TextBox Grid.Column="1"
+                                                                         Style="{StaticResource SpinnerInnerTextBox}"
+                                                                         Text="{Binding OffsetX, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                                         KeyDown="NumericTextBox_KeyDown" />
+                                                            </Grid>
+                                                        </Border>
+
+                                                        <TextBlock Grid.Column="3"
+                                                                   Text="Y(px):"
+                                                                   FontSize="11.5"
+                                                                   Foreground="#94A3B8"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="0,0,4,0" />
+                                                        <Border Grid.Column="4"
+                                                                Background="#13171E"
+                                                                BorderBrush="#2D3748"
+                                                                BorderThickness="1"
+                                                                CornerRadius="4"
+                                                                Height="23"
+                                                                Padding="3,0,5,0"
+                                                                IsEnabled="{Binding IsUnlocked}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
+                                                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepOffsetYUpCommand}" />
+                                                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepOffsetYDownCommand}" />
+                                                                </StackPanel>
+                                                                <TextBox Grid.Column="1"
+                                                                         Style="{StaticResource SpinnerInnerTextBox}"
+                                                                         Text="{Binding OffsetY, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                                         KeyDown="NumericTextBox_KeyDown" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </Grid>
+
+                                                    <Border Height="1" Background="#232B38" Margin="0,8" />
+
+                                                    <!-- Per-Layer Dimming -->
+                                                    <Grid Margin="0,0,0,3">
+                                                        <TextBlock Text="Dimming:" FontSize="11.5" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                                        <Button Content="{Binding DimmingModeBadgeText}"
+                                                                Command="{Binding ToggleDimmingModeCommand}"
+                                                                HorizontalAlignment="Right"
+                                                                ToolTip="Click to switch between Global and Layer Override">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource ModeBadgeButtonBase}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
+                                                                            <Setter Property="Background" Value="#252014" />
+                                                                            <Setter Property="BorderBrush" Value="#CA8A04" />
+                                                                            <Setter Property="Foreground" Value="#FACC15" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
+                                                    </Grid>
+                                                    <Grid Margin="0,0,0,7">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="8" />
+                                                            <ColumnDefinition Width="65" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Slider Grid.Column="0"
+                                                                Minimum="0"
+                                                                Maximum="100"
+                                                                IsEnabled="{Binding IsUnlocked}"
+                                                                Value="{Binding DisplayDimmingPercent, Mode=TwoWay}">
+                                                            <Slider.Style>
+                                                                <Style TargetType="Slider" BasedOn="{StaticResource OledSlider}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
+                                                                            <Setter Property="Template" Value="{StaticResource OledSliderAmberTemplate}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Slider.Style>
+                                                        </Slider>
+                                                        <Border Grid.Column="2"
+                                                                Background="#13171E"
+                                                                BorderBrush="#2D3748"
+                                                                BorderThickness="1"
+                                                                CornerRadius="4"
+                                                                Height="22"
+                                                                Padding="3,0,5,0"
+                                                                IsEnabled="{Binding IsUnlocked}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
+                                                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepDimmingUpCommand}" />
+                                                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepDimmingDownCommand}" />
+                                                                </StackPanel>
+                                                                <TextBox Grid.Column="1"
+                                                                         FontWeight="SemiBold"
+                                                                         Text="{Binding DisplayDimmingPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                                         KeyDown="NumericTextBox_KeyDown">
+                                                                    <TextBox.Style>
+                                                                        <Style TargetType="TextBox" BasedOn="{StaticResource SpinnerInnerTextBox}">
+                                                                            <Setter Property="Foreground" Value="#38BDF8" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="#FACC15" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBox.Style>
+                                                                </TextBox>
+                                                                <TextBlock Grid.Column="2" Text="%" FontFamily="Consolas" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="2,0,0,0" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </Grid>
+
+                                                    <!-- Per-Layer Gradient Size -->
+                                                    <Grid Margin="0,0,0,3">
+                                                        <TextBlock Text="Gradient Size:" FontSize="11.5" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                                        <Button Content="{Binding FeatherSizeModeBadgeText}"
+                                                                Command="{Binding ToggleFeatherSizeModeCommand}"
+                                                                HorizontalAlignment="Right"
+                                                                ToolTip="Click to switch between Global and Layer Override">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource ModeBadgeButtonBase}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding OverrideFeatherSize}" Value="True">
+                                                                            <Setter Property="Background" Value="#252014" />
+                                                                            <Setter Property="BorderBrush" Value="#CA8A04" />
+                                                                            <Setter Property="Foreground" Value="#FACC15" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
+                                                    </Grid>
+                                                    <Grid Margin="0,0,0,7">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="8" />
+                                                            <ColumnDefinition Width="65" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Slider Grid.Column="0"
+                                                                Minimum="0"
+                                                                Maximum="200"
+                                                                IsEnabled="{Binding IsUnlocked}"
+                                                                Value="{Binding DisplayFeatherSizePx, Mode=TwoWay}">
+                                                            <Slider.Style>
+                                                                <Style TargetType="Slider" BasedOn="{StaticResource OledSlider}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding OverrideFeatherSize}" Value="True">
+                                                                            <Setter Property="Template" Value="{StaticResource OledSliderAmberTemplate}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Slider.Style>
+                                                        </Slider>
+                                                        <Border Grid.Column="2"
+                                                                Background="#13171E"
+                                                                BorderBrush="#2D3748"
+                                                                BorderThickness="1"
+                                                                CornerRadius="4"
+                                                                Height="22"
+                                                                Padding="3,0,4,0"
+                                                                IsEnabled="{Binding IsUnlocked}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
+                                                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepFeatherSizeUpCommand}" />
+                                                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepFeatherSizeDownCommand}" />
+                                                                </StackPanel>
+                                                                <TextBox Grid.Column="1"
+                                                                         Text="{Binding DisplayFeatherSizePx, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                                         KeyDown="NumericTextBox_KeyDown">
+                                                                    <TextBox.Style>
+                                                                        <Style TargetType="TextBox" BasedOn="{StaticResource SpinnerInnerTextBox}">
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding OverrideFeatherSize}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="#FACC15" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBox.Style>
+                                                                </TextBox>
+                                                                <TextBlock Grid.Column="2" Text="px" FontFamily="Consolas" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="2,0,0,0" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </Grid>
+
+                                                    <!-- Per-Layer Gradient Strength -->
+                                                    <Grid Margin="0,0,0,3">
+                                                        <TextBlock Text="Gradient Strength:" FontSize="11.5" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                                        <Button Content="{Binding FeatherStrengthModeBadgeText}"
+                                                                Command="{Binding ToggleFeatherStrengthModeCommand}"
+                                                                HorizontalAlignment="Right"
+                                                                ToolTip="Click to switch between Global and Layer Override">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource ModeBadgeButtonBase}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding OverrideFeatherStrength}" Value="True">
+                                                                            <Setter Property="Background" Value="#252014" />
+                                                                            <Setter Property="BorderBrush" Value="#CA8A04" />
+                                                                            <Setter Property="Foreground" Value="#FACC15" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
+                                                    </Grid>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="8" />
+                                                            <ColumnDefinition Width="65" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Slider Grid.Column="0"
+                                                                Minimum="0"
+                                                                Maximum="100"
+                                                                IsEnabled="{Binding IsUnlocked}"
+                                                                Value="{Binding DisplayFeatherStrengthPercent, Mode=TwoWay}">
+                                                            <Slider.Style>
+                                                                <Style TargetType="Slider" BasedOn="{StaticResource OledSlider}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding OverrideFeatherStrength}" Value="True">
+                                                                            <Setter Property="Template" Value="{StaticResource OledSliderAmberTemplate}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Slider.Style>
+                                                        </Slider>
+                                                        <Border Grid.Column="2"
+                                                                Background="#13171E"
+                                                                BorderBrush="#2D3748"
+                                                                BorderThickness="1"
+                                                                CornerRadius="4"
+                                                                Height="22"
+                                                                Padding="3,0,5,0"
+                                                                IsEnabled="{Binding IsUnlocked}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
+                                                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepFeatherStrengthUpCommand}" />
+                                                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepFeatherStrengthDownCommand}" />
+                                                                </StackPanel>
+                                                                <TextBox Grid.Column="1"
+                                                                         Text="{Binding DisplayFeatherStrengthPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                                         KeyDown="NumericTextBox_KeyDown">
+                                                                    <TextBox.Style>
+                                                                        <Style TargetType="TextBox" BasedOn="{StaticResource SpinnerInnerTextBox}">
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding OverrideFeatherStrength}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="#FACC15" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBox.Style>
+                                                                </TextBox>
+                                                                <TextBlock Grid.Column="2" Text="%" FontFamily="Consolas" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="2,0,0,0" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </Grid>
+
+                                                    <!-- Expanded Footer: ▲ Close Settings -->
+                                                    <Border BorderBrush="#1A212C" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,5,0,0">
+                                                        <Grid>
+                                                            <Button Content="▲ Close Settings"
+                                                                    Command="{Binding ToggleSettingsExpandedCommand}"
+                                                                    Style="{StaticResource CollapseToggleButton}"
+                                                                    HorizontalAlignment="Left" />
+                                                            <TextBlock Text="{Binding ImageDimensionsDisplay}"
+                                                                       FontFamily="Consolas"
+                                                                       FontSize="11"
+                                                                       Foreground="#64748B"
+                                                                       HorizontalAlignment="Right"
+                                                                       VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <!-- Collapsed Footer: ▼ Open Settings -->
+                                                <Border Visibility="{Binding IsSettingsCollapsed, Converter={StaticResource BoolToVis}}"
+                                                        BorderBrush="#1A212C"
+                                                        BorderThickness="0,1,0,0"
+                                                        Margin="0,7,0,0"
+                                                        Padding="0,5,0,0">
+                                                    <Grid>
+                                                        <Button Content="▼ Open Settings"
+                                                                Command="{Binding ToggleSettingsExpandedCommand}"
+                                                                Style="{StaticResource CollapseToggleButton}"
+                                                                HorizontalAlignment="Left" />
+                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding CoordinatesDisplay}"
+                                                                       FontFamily="Consolas"
+                                                                       FontSize="11"
+                                                                       Foreground="#64748B"
+                                                                       VerticalAlignment="Center"
+                                                                       Margin="0,0,6,0" />
+                                                            <Border Background="#17202E" BorderBrush="#2D3B4E" BorderThickness="1" CornerRadius="3" Padding="5,1">
+                                                                <TextBlock Text="{Binding DimmingShortValueText}"
+                                                                           FontFamily="Consolas"
+                                                                           FontSize="11">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="#38BDF8" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="#FACC15" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <!-- 3. Bottom Save Button -->
+            <Button Grid.Row="2"
+                    Content="Save"
+                    Command="{Binding BakeOverlayCommand}"
+                    Style="{StaticResource AccentButton}"
+                    Padding="0,8" />
         </Grid>
 
-        <!-- Custom Background Image Toolbar -->
-        <Border Grid.Row="1"
-                Background="#13171E"
-                BorderBrush="#232B38"
-                BorderThickness="1"
-                CornerRadius="6"
-                Padding="10,6"
-                Margin="0,0,0,8">
-            <Grid>
+        <!-- ================= RIGHT PREVIEW AREA ================= -->
+        <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Top Bar above Preview (Right-aligned Load background / Clear background) -->
+            <Grid Grid.Row="0" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -155,107 +1303,88 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0"
-                           Text="Backdrop:"
-                           FontSize="11.5"
-                           Foreground="#94A3B8"
-                           VerticalAlignment="Center"
-                           Margin="0,0,7,0" />
+                <CheckBox Grid.Column="0"
+                          Content="Show live on monitor"
+                          Style="{StaticResource OledCheckBox}"
+                          IsChecked="{Binding ShowUnbakedOnMonitor, Mode=TwoWay}"
+                          FontSize="11.5"
+                          Foreground="#CBD5E1"
+                          VerticalAlignment="Center"
+                          Margin="2,0,14,0" />
 
-                <TextBlock Grid.Column="1"
-                           Text="{Binding PreviewBackgroundDisplayLabel}"
-                           FontFamily="Consolas"
-                           FontSize="11.5"
-                           Foreground="#E2E8F0"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"
-                           Margin="0,0,10,0" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="Backdrop: "
+                               FontSize="11.5"
+                               Foreground="#64748B"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding PreviewBackgroundDisplayLabel}"
+                               FontFamily="Consolas"
+                               FontSize="11.5"
+                               Foreground="#94A3B8"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
 
                 <Button Grid.Column="2"
-                        Content="Load Background..."
+                        Content="Load background"
                         Command="{Binding LoadPreviewBackgroundCommand}"
-                        Background="#1E2633"
-                        Foreground="#E2E8F0"
-                        BorderBrush="#334155"
-                        BorderThickness="1"
-                        Padding="10,3"
-                        Margin="0,0,6,0"
-                        Cursor="Hand" />
+                        Style="{StaticResource DarkButton}"
+                        Padding="12,4"
+                        Margin="0,0,8,0" />
 
                 <Button Grid.Column="3"
-                        Content="Clear Background"
+                        Content="Clear background"
                         Command="{Binding ClearPreviewBackgroundCommand}"
-                        Background="#151B24"
-                        Foreground="#CBD5E1"
-                        BorderBrush="#2D3748"
-                        BorderThickness="1"
-                        Padding="10,3"
-                        Cursor="Hand" />
+                        Style="{StaticResource SubtleButton}"
+                        Padding="12,4" />
             </Grid>
-        </Border>
 
-        <!-- Event-Driven Downscaled Proxy Canvas + Zoom ScrollBars -->
-        <Border Grid.Row="2"
-                Background="#07090C"
-                BorderBrush="#232B38"
-                BorderThickness="1"
-                CornerRadius="6"
-                Padding="6">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <!-- Large PREVIEW Canvas Frame -->
+            <Border Grid.Row="1"
+                    Background="#07090C"
+                    BorderBrush="#232B38"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="6">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <ui:LivePreviewCanvas x:Name="PreviewSurface"
-                                      Grid.Row="0"
-                                      Grid.Column="0" />
+                    <ui:LivePreviewCanvas x:Name="PreviewSurface"
+                                          Grid.Row="0"
+                                          Grid.Column="0" />
 
-                <ScrollBar x:Name="VerticalPreviewScroll"
-                           Grid.Row="0"
-                           Grid.Column="1"
-                           Orientation="Vertical"
-                           Margin="4,0,0,0"
-                           Visibility="Collapsed"
-                           Style="{StaticResource DarkScrollBar}"
-                           ValueChanged="VerticalPreviewScroll_ValueChanged" />
+                    <ScrollBar x:Name="VerticalPreviewScroll"
+                               Grid.Row="0"
+                               Grid.Column="1"
+                               Orientation="Vertical"
+                               Margin="4,0,0,0"
+                               Visibility="Collapsed"
+                               Style="{StaticResource DarkScrollBar}"
+                               ValueChanged="VerticalPreviewScroll_ValueChanged" />
 
-                <ScrollBar x:Name="HorizontalPreviewScroll"
-                           Grid.Row="1"
-                           Grid.Column="0"
-                           Orientation="Horizontal"
-                           Margin="0,4,0,0"
-                           Visibility="Collapsed"
-                           Style="{StaticResource DarkScrollBar}"
-                           ValueChanged="HorizontalPreviewScroll_ValueChanged" />
+                    <ScrollBar x:Name="HorizontalPreviewScroll"
+                               Grid.Row="1"
+                               Grid.Column="0"
+                               Orientation="Horizontal"
+                               Margin="0,4,0,0"
+                               Visibility="Collapsed"
+                               Style="{StaticResource DarkScrollBar}"
+                               ValueChanged="HorizontalPreviewScroll_ValueChanged" />
 
-                <Border x:Name="ScrollCornerSpacer"
-                        Grid.Row="1"
-                        Grid.Column="1"
-                        Background="#07090C"
-                        Visibility="Collapsed" />
-            </Grid>
-        </Border>
-
-        <!-- Footer Hint -->
-        <Grid Grid.Row="3" Margin="0,8,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0"
-                       Text="{Binding LivePreviewHintText}"
-                       FontSize="11.5"
-                       Foreground="#94A3B8"
-                       TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1"
-                       Text="Independent of Overlay Active • 0% Idle"
-                       FontSize="11.5"
-                       Foreground="#10B981" />
+                    <Border x:Name="ScrollCornerSpacer"
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Background="#07090C"
+                            Visibility="Collapsed" />
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </Window>

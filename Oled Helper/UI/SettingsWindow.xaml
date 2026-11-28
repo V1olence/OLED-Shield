@@ -251,7 +251,6 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <ToggleButton Grid.Column="0"
@@ -338,34 +337,27 @@
                                 Content="⚙ Settings"
                                 Command="{Binding OpenSettingsPopupCommand}"
                                 Style="{StaticResource DarkButton}"
-                                Margin="8,0,0,0" />
-
-                        <!-- Toggleable Separate Live Preview Window Button -->
-                        <Button Grid.Column="5"
-                                Content="{Binding LivePreviewButtonLabel}"
-                                Command="{Binding ToggleLivePreviewCommand}"
-                                Style="{StaticResource DarkButton}"
                                 Margin="8,0,8,0" />
 
-                        <!-- State Transition Buttons: Edit Overlay vs Cancel + Bake Overlay -->
-                        <Button Grid.Column="6"
+                        <!-- State Transition Buttons: Edit Overlay opens LivePreviewWindow -->
+                        <Button Grid.Column="5"
                                 Content="✎ Edit Overlay"
                                 Command="{Binding EnterEditModeCommand}"
                                 Visibility="{Binding IsBakedMode, Converter={StaticResource BoolToVis}}"
                                 Style="{StaticResource AccentButton}"
                                 Padding="16,6" />
 
-                        <StackPanel Grid.Column="6"
+                        <StackPanel Grid.Column="5"
                                     Orientation="Horizontal"
                                     Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
+                            <Button Content="Focus Editor"
+                                    Command="{Binding FocusLivePreviewCommand}"
+                                    Style="{StaticResource AccentButton}"
+                                    Padding="14,6"
+                                    Margin="0,0,6,0" />
                             <Button Content="Cancel"
                                     Command="{Binding CancelEditModeCommand}"
-                                    Style="{StaticResource DarkButton}"
-                                    Margin="0,0,6,0" />
-                            <Button Content="Bake Overlay"
-                                    Command="{Binding BakeOverlayCommand}"
-                                    Style="{StaticResource AccentButton}"
-                                    Padding="16,6" />
+                                    Style="{StaticResource DarkButton}" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -419,10 +411,33 @@
                     </Grid>
                 </Border>
 
-            <!-- ================= VIEW 1: BAKED RUNTIME VIEW (Default) ================= -->
-            <StackPanel Visibility="{Binding IsBakedMode, Converter={StaticResource BoolToVis}}">
+            <!-- ================= BAKED RUNTIME & MANIFEST VIEW ================= -->
+            <StackPanel>
+                <!-- Active Preview Editor Banner while LivePreviewWindow is open -->
+                <Border Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}"
+                        Background="#0F172A"
+                        BorderBrush="#0284C7"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="14,10"
+                        Margin="0,0,0,10">
+                    <Grid>
+                        <TextBlock Text="Editing overlay in Live Layer Preview window — click 'Save' in the preview window to bake changes."
+                                   FontSize="12"
+                                   Foreground="#E2E8F0"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="EDITING IN PREVIEW"
+                                   FontFamily="Consolas"
+                                   FontWeight="Bold"
+                                   Foreground="#38BDF8"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+
                 <!-- Baked Runtime VRAM Status Banner -->
-                <Border Background="#0D1917"
+                <Border Visibility="{Binding IsBakedMode, Converter={StaticResource BoolToVis}}"
+                        Background="#0D1917"
                         BorderBrush="#1E4D3B"
                         BorderThickness="1"
                         CornerRadius="8"
@@ -482,7 +497,7 @@
                                        FontWeight="SemiBold"
                                        Foreground="#F8FAFC"
                                        HorizontalAlignment="Left" />
-                            <TextBlock Text="Click '✎ Edit Overlay' to modify layers or re-bake"
+                            <TextBlock Text="Click '✎ Edit Overlay' to open the Preview Editor"
                                        Style="{StaticResource SubLabel}"
                                        HorizontalAlignment="Right" />
                         </Grid>
@@ -492,7 +507,7 @@
                                    Style="{StaticResource SubLabel}"
                                    Margin="0,6,0,6" />
 
-                        <ItemsControl ItemsSource="{Binding BakedSummaryLayers}" MaxHeight="200">
+                        <ItemsControl ItemsSource="{Binding BakedSummaryLayers}" MaxHeight="240">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Background="#0B0E14"
@@ -564,7 +579,7 @@
                                                                    Foreground="#FACC15"
                                                                    FontSize="11.5"
                                                                    Margin="0,0,2,0"
-                                                                   Visibility="{Binding OverrideFeather, Converter={StaticResource BoolToVis}}" />
+                                                                   Visibility="{Binding HasAnyFeatherOverride, Converter={StaticResource BoolToVis}}" />
                                                         <TextBlock Text="{Binding FeatherShortValueText}" FontFamily="Consolas" FontSize="11.5" Foreground="#CBD5E1" />
                                                     </StackPanel>
                                                 </Border>
@@ -576,421 +591,6 @@
                         </ItemsControl>
                     </StackPanel>
                 </Border>
-            </StackPanel>
-
-            <!-- ================= VIEW 2: EDIT MODE VIEW ================= -->
-            <StackPanel Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
-                <!-- Live Target Monitor Sync Checkbox Bar -->
-                <Border Background="#0F172A"
-                        BorderBrush="#0284C7"
-                        BorderThickness="1"
-                        CornerRadius="7"
-                        Padding="12,8"
-                        Margin="0,0,0,10">
-                    <Grid>
-                        <CheckBox Content="Show unbaked overlay on target monitor (real-time alignment without baking)"
-                                  IsChecked="{Binding ShowUnbakedOnMonitor}"
-                                  Foreground="#F1F5F9"
-                                  FontWeight="Medium"
-                                  HorizontalAlignment="Left"
-                                  VerticalAlignment="Center" />
-                        <TextBlock Text="EDIT MODE"
-                                   FontFamily="Consolas"
-                                   FontWeight="Bold"
-                                   Foreground="#38BDF8"
-                                   HorizontalAlignment="Right"
-                                   VerticalAlignment="Center" />
-                    </Grid>
-                </Border>
-
-                <!-- Editable Global Baseline Defaults -->
-                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10" Padding="12,10">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <Grid Margin="0,0,0,4">
-                                <TextBlock Text="Global Dimming" Style="{StaticResource SubLabel}" HorizontalAlignment="Left" />
-                                <TextBlock Text="{Binding GlobalDimmingSummaryText}" FontWeight="SemiBold" Foreground="#38BDF8" HorizontalAlignment="Right" />
-                            </Grid>
-                            <Slider Minimum="0" Maximum="100" Value="{Binding EditGlobalDimmingPercent, Mode=TwoWay}" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <Grid Margin="0,0,0,4">
-                                <TextBlock Text="Default Outward Size" Style="{StaticResource SubLabel}" HorizontalAlignment="Left" />
-                                <TextBlock Text="{Binding GlobalFeatherSizeSummaryText}" FontWeight="SemiBold" Foreground="#E2E8F0" HorizontalAlignment="Right" />
-                            </Grid>
-                            <Slider Minimum="0" Maximum="200" Value="{Binding EditGlobalFeatherSizePx, Mode=TwoWay}" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="4">
-                            <Grid Margin="0,0,0,4">
-                                <TextBlock Text="Default Feather Strength" Style="{StaticResource SubLabel}" HorizontalAlignment="Left" />
-                                <TextBlock Text="{Binding GlobalFeatherStrengthSummaryText}" FontWeight="SemiBold" Foreground="#E2E8F0" HorizontalAlignment="Right" />
-                            </Grid>
-                            <Slider Minimum="0" Maximum="100" Value="{Binding EditGlobalFeatherStrengthPercent, Mode=TwoWay}" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-
-                <!-- Split Edit Workspace: Left = Layer List, Right = Selected Layer Inspector -->
-                <Grid Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="345" />
-                        <ColumnDefinition Width="14" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Left: PNG Layers List -->
-                    <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="12,10">
-                        <StackPanel>
-                            <TextBlock Text="PNG Layers (Top = Front)"
-                                       FontWeight="SemiBold"
-                                       Foreground="#F8FAFC"
-                                       Margin="0,0,0,6" />
-
-                            <Grid Margin="0,0,0,8">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                                    <Button Content="+ PNG"
-                                            ToolTip="Add PNG Mask Layer(s)"
-                                            Command="{Binding AddLayerFromFileCommand}"
-                                            Style="{StaticResource DarkButton}"
-                                            Padding="9,3"
-                                            Margin="0,0,5,0" />
-                                    <Button Content="+ Sample"
-                                            ToolTip="Generate Sample Taskbar PNG Layer"
-                                            Command="{Binding GenerateSampleLayerCommand}"
-                                            Style="{StaticResource DarkButton}"
-                                            Padding="9,3" />
-                                </StackPanel>
-
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <Button Command="{Binding ToggleLayerLockCommand}"
-                                            ToolTip="{Binding LockLayerButtonTooltip}"
-                                            Padding="8,3"
-                                            Margin="0,0,4,0">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource DarkButton}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSelectedLayerLocked}" Value="True">
-                                                        <Setter Property="BorderBrush" Value="#CA8A04" />
-                                                        <Setter Property="Background" Value="#252014" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                        <TextBlock VerticalAlignment="Center">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Text" Value="🔓" />
-                                                    <Setter Property="Foreground" Value="#94A3B8" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsSelectedLayerLocked}" Value="True">
-                                                            <Setter Property="Text" Value="🔒" />
-                                                            <Setter Property="Foreground" Value="#FACC15" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </Button>
-                                    <Button Content="▲"
-                                            ToolTip="Move Layer Up (Bring Forward on Top)"
-                                            Command="{Binding MoveLayerUpCommand}"
-                                            Style="{StaticResource DarkButton}"
-                                            Padding="8,3"
-                                            Margin="0,0,4,0" />
-                                    <Button Content="▼"
-                                            ToolTip="Move Layer Down (Send Behind)"
-                                            Command="{Binding MoveLayerDownCommand}"
-                                            Style="{StaticResource DarkButton}"
-                                            Padding="8,3"
-                                            Margin="0,0,4,0" />
-                                    <Button Content="✕"
-                                            ToolTip="Remove Selected Layer"
-                                            Command="{Binding RemoveLayerCommand}"
-                                            Style="{StaticResource DarkButton}"
-                                            Padding="8,3" />
-                                </StackPanel>
-                            </Grid>
-
-                            <ListBox ItemsSource="{Binding EditLayers}"
-                                     SelectedItem="{Binding SelectedEditLayer}"
-                                     Height="235"
-                                     Background="#0B0E14"
-                                     BorderBrush="#232B38"
-                                     BorderThickness="1"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                     HorizontalContentAlignment="Stretch">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="3,3">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <CheckBox Grid.Column="0"
-                                                      IsChecked="{Binding IsEnabled}"
-                                                      IsEnabled="{Binding IsUnlocked}"
-                                                      VerticalAlignment="Center"
-                                                      Margin="0,0,8,0" />
-                                            <TextBlock Grid.Column="1"
-                                                       Text="{Binding Name}"
-                                                       Foreground="#E2E8F0"
-                                                       VerticalAlignment="Center"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,2,0">
-                                                <TextBlock Text="🔒"
-                                                           Foreground="#FACC15"
-                                                           FontSize="11"
-                                                           Margin="0,0,4,0"
-                                                           VerticalAlignment="Center"
-                                                           Visibility="{Binding IsLocked, Converter={StaticResource BoolToVis}}" />
-                                                <TextBlock Text="⚡"
-                                                           Foreground="#FACC15"
-                                                           FontSize="11.5"
-                                                           Margin="0,0,2,0"
-                                                           Visibility="{Binding OverrideDimming, Converter={StaticResource BoolToVis}}" />
-                                                <TextBlock Text="{Binding DimmingShortValueText}"
-                                                           Foreground="#38BDF8"
-                                                           FontFamily="Consolas"
-                                                           FontSize="11.5"
-                                                           VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Right: Selected Layer Inspector -->
-                    <Border Grid.Column="2"
-                            Style="{StaticResource CardBorder}"
-                            IsEnabled="{Binding IsSelectedLayerEditable}">
-                        <StackPanel DataContext="{Binding SelectedEditLayer}">
-                            <!-- Layer Name + Per-Layer PNG File Selector -->
-                            <Grid Margin="0,0,0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0"
-                                         Style="{StaticResource DarkTextBox}"
-                                         Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                                         FontWeight="SemiBold" />
-                                <Button Grid.Column="1"
-                                        Content="Load PNG Mask..."
-                                        Command="{Binding DataContext.LoadSelectedLayerPngCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                        Style="{StaticResource DarkButton}"
-                                        Margin="8,0,0,0" />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="{Binding PngFileNameDisplay}"
-                                           Style="{StaticResource SubLabel}"
-                                           FontFamily="Consolas"
-                                           TextTrimming="CharacterEllipsis"
-                                           Margin="0,0,12,0" />
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding ImageDimensionsDisplay}"
-                                           Style="{StaticResource SubLabel}"
-                                           FontFamily="Consolas" />
-                            </Grid>
-
-                            <!-- Exact X / Y Coordinates + Channel Mode -->
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="82" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="82" />
-                                    <ColumnDefinition Width="14" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-
-                                <TextBlock Grid.Column="0" Text="X (px):" Style="{StaticResource SubLabel}" VerticalAlignment="Center" Margin="0,0,5,0" />
-                                <TextBox Grid.Column="1"
-                                         Style="{StaticResource DarkTextBox}"
-                                         Text="{Binding OffsetX, UpdateSourceTrigger=PropertyChanged}"
-                                         FontFamily="Consolas" />
-
-                                <TextBlock Grid.Column="3" Text="Y (px):" Style="{StaticResource SubLabel}" VerticalAlignment="Center" Margin="0,0,5,0" />
-                                <TextBox Grid.Column="4"
-                                         Style="{StaticResource DarkTextBox}"
-                                         Text="{Binding OffsetY, UpdateSourceTrigger=PropertyChanged}"
-                                         FontFamily="Consolas" />
-
-                                <ComboBox Grid.Column="6"
-                                          Style="{StaticResource DarkComboBox}"
-                                          ItemsSource="{Binding DataContext.ChannelModes, RelativeSource={RelativeSource AncestorType=Window}}"
-                                          SelectedItem="{Binding DataContext.SelectedLayerChannelOption, RelativeSource={RelativeSource AncestorType=Window}}"
-                                          DisplayMemberPath="Label" />
-                            </Grid>
-
-                            <!-- Per-Region Dimming Priority Override -->
-                            <Border Background="#0B0E14" BorderBrush="#222B38" BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,0,0,8">
-                                <StackPanel>
-                                    <Grid Margin="0,0,0,6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="Region Dimming" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,8,0" />
-                                            <TextBlock Text="{Binding DimmingPriorityStatusText}" FontSize="11.5" Foreground="#38BDF8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                            <Button Content="Inherit Global"
-                                                    Command="{Binding DataContext.SetDimGlobalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    Style="{StaticResource DarkButton}"
-                                                    Padding="9,3"
-                                                    FontSize="11.5"
-                                                    Margin="0,0,5,0" />
-                                            <Button Command="{Binding DataContext.SetDimOverrideCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    Padding="9,3"
-                                                    FontSize="11.5">
-                                                <Button.Style>
-                                                    <Style TargetType="Button" BasedOn="{StaticResource DarkButton}">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
-                                                                <Setter Property="BorderBrush" Value="#CA8A04" />
-                                                                <Setter Property="Background" Value="#252014" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Button.Style>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="⚡ " VerticalAlignment="Center">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="#94A3B8" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
-                                                                        <Setter Property="Foreground" Value="#FACC15" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <TextBlock Text="Override" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="50" />
-                                        </Grid.ColumnDefinitions>
-                                        <Slider Grid.Column="0"
-                                                Minimum="0"
-                                                Maximum="100"
-                                                Value="{Binding DisplayDimmingPercent, Mode=TwoWay}" />
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding DimmingValueLabel}"
-                                                   FontFamily="Consolas"
-                                                   FontWeight="Bold"
-                                                   Foreground="#38BDF8"
-                                                   HorizontalAlignment="Right" />
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Per-Region Outward Edge Feathering Priority Override -->
-                            <Border Background="#0B0E14" BorderBrush="#222B38" BorderThickness="1" CornerRadius="6" Padding="12,9">
-                                <StackPanel>
-                                    <Grid Margin="0,0,0,6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="Outward Edge Feathering" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,8,0" />
-                                            <TextBlock Text="{Binding FeatherPriorityStatusText}" FontSize="11.5" Foreground="#38BDF8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                            <Button Content="Inherit Global"
-                                                    Command="{Binding DataContext.SetFeatherGlobalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    Style="{StaticResource DarkButton}"
-                                                    Padding="9,3"
-                                                    FontSize="11.5"
-                                                    Margin="0,0,5,0" />
-                                            <Button Command="{Binding DataContext.SetFeatherOverrideCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    Padding="9,3"
-                                                    FontSize="11.5">
-                                                <Button.Style>
-                                                    <Style TargetType="Button" BasedOn="{StaticResource DarkButton}">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding OverrideFeather}" Value="True">
-                                                                <Setter Property="BorderBrush" Value="#CA8A04" />
-                                                                <Setter Property="Background" Value="#252014" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Button.Style>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="⚡ " VerticalAlignment="Center">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="#94A3B8" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding OverrideFeather}" Value="True">
-                                                                        <Setter Property="Foreground" Value="#FACC15" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <TextBlock Text="Override" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="16" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <StackPanel Grid.Column="0">
-                                            <Grid Margin="0,0,0,3">
-                                                <TextBlock Text="Gradient Size (Outward)" Style="{StaticResource SubLabel}" />
-                                                <TextBlock Text="{Binding FeatherSizeLabel}" FontFamily="Consolas" Foreground="#E2E8F0" HorizontalAlignment="Right" />
-                                            </Grid>
-                                            <Slider Minimum="0" Maximum="200" Value="{Binding DisplayFeatherSizePx, Mode=TwoWay}" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Column="2">
-                                            <Grid Margin="0,0,0,3">
-                                                <TextBlock Text="Gradient Strength" Style="{StaticResource SubLabel}" />
-                                                <TextBlock Text="{Binding FeatherStrengthLabel}" FontFamily="Consolas" Foreground="#E2E8F0" HorizontalAlignment="Right" />
-                                            </Grid>
-                                            <Slider Minimum="0" Maximum="100" Value="{Binding DisplayFeatherStrengthPercent, Mode=TwoWay}" />
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </Border>
-                </Grid>
             </StackPanel>
 
             <!-- Feedback Banner -->

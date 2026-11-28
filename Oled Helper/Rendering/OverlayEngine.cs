@@ -345,6 +345,8 @@ public sealed class OverlayEngine : IDisposable
     {
         foreach (MaskRegionLayer layer in profile.Layers)
         {
+            layer.ChannelMode = MaskChannelMode.AlphaChannel;
+
             if (layer.ReferenceMonitorWidth <= 0 || layer.ReferenceMonitorHeight <= 0)
             {
                 layer.ReferenceMonitorWidth = fallbackMonitor.Width;

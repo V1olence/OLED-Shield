@@ -21,6 +21,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
     private static readonly Pen GridLinePen;
     private static readonly Pen MonitorBorderPen;
     private static readonly Pen SelectedLayerPen;
+    private static readonly Pen LockedSelectedLayerPen;
     private static readonly Pen UnselectedLayerPen;
     private static readonly Pen FeatherGuidePen;
     private static readonly Brush TagBackgroundBrush;
@@ -43,6 +44,9 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
 
         SelectedLayerPen = new Pen(new SolidColorBrush(Color.FromRgb(56, 189, 248)), 1.8);
         SelectedLayerPen.Freeze();
+
+        LockedSelectedLayerPen = new Pen(new SolidColorBrush(Color.FromRgb(250, 204, 21)), 1.8);
+        LockedSelectedLayerPen.Freeze();
 
         UnselectedLayerPen = new Pen(new SolidColorBrush(Color.FromArgb(110, 226, 232, 240)), 1.0)
         {
@@ -342,10 +346,11 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
                         {
                             dc.DrawRectangle(null, FeatherGuidePen, InflateRect(rect, effSizePx * scale));
                         }
-                        dc.DrawRectangle(null, SelectedLayerPen, rect);
-                        DrawCoordinateTag(dc, visibleViewport, rect, $"{layer.Name} ({layer.OffsetX}, {layer.OffsetY})");
+                        dc.DrawRectangle(null, layer.IsLocked ? LockedSelectedLayerPen : SelectedLayerPen, rect);
+                        string tagPrefix = layer.IsLocked ? "🔒 " : string.Empty;
+                        DrawCoordinateTag(dc, visibleViewport, rect, $"{tagPrefix}{layer.Name} ({layer.OffsetX}, {layer.OffsetY})");
                     }
-                    else
+                    else if (layer.IsEnabled)
                     {
                         dc.DrawRectangle(null, UnselectedLayerPen, rect);
                     }
@@ -370,19 +375,33 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
             return;
         }
 
-        LayerItemViewModel? selected = _viewModel.SelectedEditLayer;
-        if (selected is null || selected.IsLocked)
-        {
-            return;
-        }
-
         Point pos = e.GetPosition(this);
         if (!TryMapToMonitorPixels(pos, out Point monPt))
         {
             return;
         }
 
-        // Left mouse button strictly drags the currently selected layer without changing selection.
+        LayerItemViewModel? selected = _viewModel.SelectedEditLayer;
+        bool insideSelected = selected is not null && IsMonitorPointInsideLayer(selected, monPt);
+
+        if (!insideSelected)
+        {
+            LayerItemViewModel? hitLayer = _viewModel.DisplayLayers.FirstOrDefault(l =>
+                l.IsEnabled && IsMonitorPointInsideLayer(l, monPt));
+
+            if (hitLayer is not null && !ReferenceEquals(hitLayer, selected))
+            {
+                _viewModel.SelectedEditLayer = hitLayer;
+                selected = hitLayer;
+            }
+        }
+
+        if (selected is null || selected.IsLocked)
+        {
+            InvalidateVisual();
+            return;
+        }
+
         _draggingLayer = selected;
         _dragStartMouseMonitorPx = monPt;
         _dragOrigOffsetX = selected.OffsetX;
@@ -391,6 +410,14 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
         Cursor = Cursors.SizeAll;
         InvalidateVisual();
         e.Handled = true;
+    }
+
+    private static bool IsMonitorPointInsideLayer(LayerItemViewModel layer, Point monPt)
+    {
+        double w = Math.Max(8.0, layer.ScaledImageWidth);
+        double h = Math.Max(8.0, layer.ScaledImageHeight);
+        return monPt.X >= layer.OffsetX && monPt.X <= layer.OffsetX + w &&
+               monPt.Y >= layer.OffsetY && monPt.Y <= layer.OffsetY + h;
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
@@ -678,7 +705,6 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.StreamSource = ms;
-            bmp.DecodePixelWidth = 1280;
             bmp.EndInit();
             bmp.Freeze();
 

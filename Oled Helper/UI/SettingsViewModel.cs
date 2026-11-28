@@ -18,12 +18,11 @@ public enum ProfilePopupMode
     Delete
 }
 
-public sealed record OptionItem<T>(T Value, string Label);
 public sealed record MonitorChoice(string DeviceName, string Label, MonitorDescriptor? Descriptor);
 
 /// <summary>
 /// Presentation ViewModel driving per-folder profile management, global Application Settings popup,
-/// Baked Runtime View, Edit Mode View, and the separate toggleable <see cref="LivePreviewWindow"/>.
+/// Baked Runtime View in <see cref="SettingsWindow"/>, and the full Edit &amp; Preview workspace in <see cref="LivePreviewWindow"/>.
 /// </summary>
 public sealed class SettingsViewModel : INotifyPropertyChanged
 {
@@ -60,18 +59,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         _maskSource = maskSource ?? throw new ArgumentNullException(nameof(maskSource));
         _configStore = configStore ?? throw new ArgumentNullException(nameof(configStore));
 
-        ChannelModes =
-        [
-            new(MaskChannelMode.Auto, "Auto (Alpha or Luminance)"),
-            new(MaskChannelMode.AlphaChannel, "Alpha Channel Only"),
-            new(MaskChannelMode.LuminanceWhiteDims, "Luminance (White = Dim)"),
-            new(MaskChannelMode.LuminanceBlackDims, "Luminance (Black = Dim)")
-        ];
-
         EnterEditModeCommand = new RelayCommand(EnterEditMode);
+        FocusLivePreviewCommand = new RelayCommand(() => RequestOpenLivePreview?.Invoke(this, EventArgs.Empty));
         BakeOverlayCommand = new RelayCommand(BakeOverlay);
         CancelEditModeCommand = new RelayCommand(CancelEditMode);
-        ToggleLivePreviewCommand = new RelayCommand(() => RequestLivePreviewToggle?.Invoke(this, EventArgs.Empty));
         OpenSettingsPopupCommand = new RelayCommand(() => IsSettingsPopupOpen = true);
         CloseSettingsPopupCommand = new RelayCommand(() => IsSettingsPopupOpen = false);
 
@@ -85,18 +76,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         LoadPreviewBackgroundCommand = new RelayCommand(BrowsePreviewBackground);
         ClearPreviewBackgroundCommand = new RelayCommand(ClearPreviewBackground, () => HasPreviewBackground);
 
-        AddLayerFromFileCommand = new RelayCommand(AddLayerFromPngDialog);
-        GenerateSampleLayerCommand = new RelayCommand(GenerateSampleLayerDialog);
-        ToggleLayerLockCommand = new RelayCommand(ToggleSelectedLayerLock, () => SelectedEditLayer is not null);
-        LoadSelectedLayerPngCommand = new RelayCommand(LoadPngIntoSelectedLayer, () => IsSelectedLayerEditable);
-        MoveLayerUpCommand = new RelayCommand(MoveSelectedLayerUp, () => IsSelectedLayerEditable);
-        MoveLayerDownCommand = new RelayCommand(MoveSelectedLayerDown, () => IsSelectedLayerEditable);
-        RemoveLayerCommand = new RelayCommand(RemoveSelectedLayer, () => IsSelectedLayerEditable);
+        StepGlobalDimmingUpCommand = new RelayCommand(() => EditGlobalDimmingPercent += 1);
+        StepGlobalDimmingDownCommand = new RelayCommand(() => EditGlobalDimmingPercent -= 1);
+        StepGlobalFeatherSizeUpCommand = new RelayCommand(() => EditGlobalFeatherSizePx += 1);
+        StepGlobalFeatherSizeDownCommand = new RelayCommand(() => EditGlobalFeatherSizePx -= 1);
+        StepGlobalFeatherStrengthUpCommand = new RelayCommand(() => EditGlobalFeatherStrengthPercent += 1);
+        StepGlobalFeatherStrengthDownCommand = new RelayCommand(() => EditGlobalFeatherStrengthPercent -= 1);
 
-        SetDimGlobalCommand = new RelayCommand(() => { if (IsSelectedLayerEditable) SelectedEditLayer!.OverrideDimming = false; }, () => IsSelectedLayerEditable);
-        SetDimOverrideCommand = new RelayCommand(() => { if (IsSelectedLayerEditable) SelectedEditLayer!.OverrideDimming = true; }, () => IsSelectedLayerEditable);
-        SetFeatherGlobalCommand = new RelayCommand(() => { if (IsSelectedLayerEditable) SelectedEditLayer!.OverrideFeather = false; }, () => IsSelectedLayerEditable);
-        SetFeatherOverrideCommand = new RelayCommand(() => { if (IsSelectedLayerEditable) SelectedEditLayer!.OverrideFeather = true; }, () => IsSelectedLayerEditable);
+        AddLayerFromFileCommand = new RelayCommand(AddLayerFromPngDialog);
 
         RefreshMonitorsCommand = new RelayCommand(RefreshMonitors);
         BeginCaptureHotkeyCommand = new RelayCommand(() => IsCapturingHotkey = !IsCapturingHotkey);
@@ -113,19 +100,18 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? PreviewInvalidated;
-    public event EventHandler? RequestLivePreviewToggle;
+    public event EventHandler? RequestOpenLivePreview;
     public event EventHandler? RequestCloseLivePreview;
 
     public ObservableCollection<string> AvailableProfiles { get; } = [];
     public ObservableCollection<MonitorChoice> AvailableMonitors { get; } = [];
     public ObservableCollection<LayerItemViewModel> BakedSummaryLayers { get; } = [];
     public ObservableCollection<LayerItemViewModel> EditLayers { get; } = [];
-    public IReadOnlyList<OptionItem<MaskChannelMode>> ChannelModes { get; }
 
     public RelayCommand EnterEditModeCommand { get; }
+    public RelayCommand FocusLivePreviewCommand { get; }
     public RelayCommand BakeOverlayCommand { get; }
     public RelayCommand CancelEditModeCommand { get; }
-    public RelayCommand ToggleLivePreviewCommand { get; }
     public RelayCommand OpenSettingsPopupCommand { get; }
     public RelayCommand CloseSettingsPopupCommand { get; }
 
@@ -139,18 +125,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public RelayCommand LoadPreviewBackgroundCommand { get; }
     public RelayCommand ClearPreviewBackgroundCommand { get; }
 
-    public RelayCommand AddLayerFromFileCommand { get; }
-    public RelayCommand GenerateSampleLayerCommand { get; }
-    public RelayCommand ToggleLayerLockCommand { get; }
-    public RelayCommand LoadSelectedLayerPngCommand { get; }
-    public RelayCommand MoveLayerUpCommand { get; }
-    public RelayCommand MoveLayerDownCommand { get; }
-    public RelayCommand RemoveLayerCommand { get; }
+    public RelayCommand StepGlobalDimmingUpCommand { get; }
+    public RelayCommand StepGlobalDimmingDownCommand { get; }
+    public RelayCommand StepGlobalFeatherSizeUpCommand { get; }
+    public RelayCommand StepGlobalFeatherSizeDownCommand { get; }
+    public RelayCommand StepGlobalFeatherStrengthUpCommand { get; }
+    public RelayCommand StepGlobalFeatherStrengthDownCommand { get; }
 
-    public RelayCommand SetDimGlobalCommand { get; }
-    public RelayCommand SetDimOverrideCommand { get; }
-    public RelayCommand SetFeatherGlobalCommand { get; }
-    public RelayCommand SetFeatherOverrideCommand { get; }
+    public RelayCommand AddLayerFromFileCommand { get; }
 
     public RelayCommand RefreshMonitorsCommand { get; }
     public RelayCommand BeginCaptureHotkeyCommand { get; }
@@ -285,7 +267,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             {
                 _engine.SetOverlayEnabled(value);
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(LivePreviewHintText));
                 RaisePreviewInvalidated();
             }
         }
@@ -355,39 +336,27 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public bool IsLivePreviewOpen
     {
         get => _isLivePreviewOpen;
-        set
-        {
-            if (SetField(ref _isLivePreviewOpen, value))
-            {
-                OnPropertyChanged(nameof(LivePreviewButtonLabel));
-            }
-        }
+        set => SetField(ref _isLivePreviewOpen, value);
     }
-
-    public string LivePreviewButtonLabel => IsLivePreviewOpen ? "Close Live Preview" : "Open Live Preview";
 
     public string? PreviewBackgroundImagePath => CurrentProfileSource.PreviewBackgroundImagePath;
     public bool HasPreviewBackground => !string.IsNullOrWhiteSpace(PreviewBackgroundImagePath);
 
     public string PreviewBackgroundDisplayLabel =>
         string.IsNullOrWhiteSpace(PreviewBackgroundImagePath)
-            ? "(None — Alignment Grid)"
+            ? "Default Grid"
             : Path.GetFileName(PreviewBackgroundImagePath);
 
     public void SetPreviewBackgroundPath(string? filePath)
     {
-        string? normalized = string.IsNullOrWhiteSpace(filePath) ? null : Path.GetFullPath(filePath);
-        if (string.Equals(CurrentProfileSource.PreviewBackgroundImagePath, normalized, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
+        string? storedRelPath = _engine.ProfileRepository.ImportPreviewBackgroundIntoProfile(ActiveProfileName, filePath);
 
         if (_engine.WorkingEditProfile is not null)
         {
-            _engine.WorkingEditProfile.PreviewBackgroundImagePath = normalized;
+            _engine.WorkingEditProfile.PreviewBackgroundImagePath = storedRelPath;
         }
 
-        _engine.ActiveProfile.PreviewBackgroundImagePath = normalized;
+        _engine.ActiveProfile.PreviewBackgroundImagePath = storedRelPath;
         _engine.SaveActiveProfileMetadata();
 
         OnPropertyChanged(nameof(PreviewBackgroundImagePath));
@@ -420,21 +389,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public int ActiveMonitorWidth => _engine.ActiveMonitor.Width;
     public int ActiveMonitorHeight => _engine.ActiveMonitor.Height;
-    public string MonitorGridDimensionsLabel => $"{ActiveMonitorWidth}×{ActiveMonitorHeight} Physical px";
-
-    public string LivePreviewHintText
-    {
-        get
-        {
-            string modePart = IsEditMode
-                ? "Left-drag to move • Right-click to choose layer • Ctrl+Wheel to zoom"
-                : "Read-only Baked View (Ctrl+Wheel to zoom) — Click 'Edit Overlay' to drag layers";
-
-            return IsOverlayEnabled
-                ? modePart
-                : $"{modePart} (Physical screen overlay is paused)";
-        }
-    }
+    public string MonitorGridDimensionsLabel => $"{ActiveMonitorWidth}×{ActiveMonitorHeight}";
 
     public IReadOnlyList<LayerItemViewModel> DisplayLayers => IsEditMode ? EditLayers : BakedSummaryLayers;
 
@@ -511,7 +466,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public string RuntimeMemoryBannerSubtitle => _engine.HasBakedTexture
         ? $"Rendering 1 flattened {ActiveMonitorWidth}×{ActiveMonitorHeight} R16G16B16A16_FLOAT GPU texture ({ActiveProfileName}\\baked_overlay.png) • {_engine.LoadedEditLayerBitmapCount} source layer buffers in memory."
-        : "Click '✎ Edit Overlay' above to add PNG region layers, position them, and click 'Bake Overlay'.";
+        : "Click '✎ Edit Overlay' above to open the Preview Editor, add PNG layers, and click 'Save'.";
 
     public string BakedManifestHeader
     {
@@ -524,46 +479,34 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     }
 
     public bool HasNoBakedLayers => BakedSummaryLayers.Count == 0;
+    public bool HasNoEditLayers => EditLayers.Count == 0;
 
-    // --- Edit Mode Selected Layer Inspector ---
+    // --- Edit Mode Selected Layer ---
 
     public LayerItemViewModel? SelectedEditLayer
     {
         get => _selectedEditLayer;
         set
         {
-            if (SetField(ref _selectedEditLayer, value))
+            if (ReferenceEquals(_selectedEditLayer, value))
             {
-                OnPropertyChanged(nameof(HasSelectedEditLayer));
-                OnPropertyChanged(nameof(IsSelectedLayerLocked));
-                OnPropertyChanged(nameof(IsSelectedLayerEditable));
-                OnPropertyChanged(nameof(LockLayerButtonTooltip));
-                OnPropertyChanged(nameof(SelectedLayerChannelOption));
-                RaiseLayerCommandStates();
-                RaisePreviewInvalidated();
+                return;
             }
-        }
-    }
 
-    public bool HasSelectedEditLayer => SelectedEditLayer is not null;
-    public bool IsSelectedLayerLocked => SelectedEditLayer?.IsLocked ?? false;
-    public bool IsSelectedLayerEditable => SelectedEditLayer is { IsLocked: false };
-    public string LockLayerButtonTooltip => IsSelectedLayerLocked
-        ? "Unlock Selected Layer"
-        : "Lock Selected Layer (Prevent Changes)";
-
-    public OptionItem<MaskChannelMode>? SelectedLayerChannelOption
-    {
-        get => SelectedEditLayer is null
-            ? ChannelModes[0]
-            : ChannelModes.FirstOrDefault(c => c.Value == SelectedEditLayer.ChannelMode) ?? ChannelModes[0];
-        set
-        {
-            if (SelectedEditLayer is not null && value is not null && SelectedEditLayer.ChannelMode != value.Value)
+            if (_selectedEditLayer is not null)
             {
-                SelectedEditLayer.ChannelMode = value.Value;
-                OnPropertyChanged();
+                _selectedEditLayer.IsSelected = false;
             }
+
+            _selectedEditLayer = value;
+
+            if (_selectedEditLayer is not null)
+            {
+                _selectedEditLayer.IsSelected = true;
+            }
+
+            OnPropertyChanged();
+            RaisePreviewInvalidated();
         }
     }
 
@@ -733,7 +676,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         return $"Profile {idx}";
     }
 
-    // --- Layer & Workspace Actions ---
+    // --- Layer & Preview Editor Actions ---
 
     private void BrowsePreviewBackground()
     {
@@ -761,20 +704,24 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     private void ClearPreviewBackground() => SetPreviewBackgroundPath(null);
 
-    private void EnterEditMode()
+    public void EnterEditMode()
     {
         FeedbackMessage = null;
-        _engine.EnterEditMode();
-        RebuildLayerCollections();
-        NotifyModeProperties();
-        RaisePreviewInvalidated();
+        if (!_engine.IsEditMode)
+        {
+            _engine.EnterEditMode();
+            RebuildLayerCollections();
+            NotifyModeProperties();
+            RaisePreviewInvalidated();
+        }
+
+        RequestOpenLivePreview?.Invoke(this, EventArgs.Empty);
     }
 
-    private void BakeOverlay()
+    public void BakeOverlay()
     {
         bool ok = _engine.BakeAndExitEditMode();
 
-        // Automatically close Live Preview Window on Bake if currently open.
         RequestCloseLivePreview?.Invoke(this, EventArgs.Empty);
 
         RebuildLayerCollections();
@@ -782,14 +729,22 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         RaisePreviewInvalidated();
 
         FeedbackMessage = ok
-            ? $"Baked profile '{ActiveProfileName}' into baked_overlay.png, saved profile.json, and unloaded editing buffers."
-            : $"Baked with warnings: {_engine.LastBakeWarning}";
+            ? $"Saved & baked profile '{ActiveProfileName}' into baked_overlay.png and unloaded editing buffers."
+            : $"Saved with warnings: {_engine.LastBakeWarning}";
     }
 
-    private void CancelEditMode()
+    public void CancelEditMode()
     {
+        if (!_engine.IsEditMode)
+        {
+            RequestCloseLivePreview?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
         _engine.CancelEditMode();
-        FeedbackMessage = "Edit Mode cancelled — editing buffers unloaded and previous baked overlay restored.";
+        RequestCloseLivePreview?.Invoke(this, EventArgs.Empty);
+
+        FeedbackMessage = "Edit Mode cancelled — unsaved changes discarded and previous baked overlay restored.";
         RebuildLayerCollections();
         NotifyModeProperties();
         RaisePreviewInvalidated();
@@ -808,7 +763,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         var dialog = new OpenFileDialog
         {
             Title = $"Select PNG Mask for Profile '{ActiveProfileName}'",
-            Filter = "PNG & Mask Images (*.png;*.bmp;*.tif;*.tiff)|*.png;*.bmp;*.tif;*.tiff|All Files (*.*)|*.*",
+            Filter = "PNG Mask Images (*.png)|*.png",
             Multiselect = true,
             CheckFileExists = true,
             InitialDirectory = profileMasksDir
@@ -821,10 +776,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
         int monW = ActiveMonitorWidth;
         int monH = ActiveMonitorHeight;
-        MaskRegionLayer? lastAdded = null;
+        MaskRegionLayer? firstAdded = null;
 
-        foreach (string file in dialog.FileNames)
+        // Preserve expanded/collapsed state of existing cards
+        Dictionary<Guid, bool> expandedStates = EditLayers.ToDictionary(l => l.Id, l => l.IsSettingsExpanded);
+
+        for (int i = dialog.FileNames.Length - 1; i >= 0; i--)
         {
+            string file = dialog.FileNames[i];
             string storedRelPath = _engine.ProfileRepository.ImportMaskIntoProfile(ActiveProfileName, file);
             string resolvedFullPath = ResolveLayerFilePath(storedRelPath);
             (int w, int h) = TryInspectDimensions(resolvedFullPath);
@@ -834,6 +793,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
                 Id = Guid.NewGuid(),
                 Name = Path.GetFileNameWithoutExtension(file),
                 PngFilePath = storedRelPath,
+                ChannelMode = MaskChannelMode.AlphaChannel,
                 IsEnabled = true,
                 OffsetX = 0,
                 OffsetY = 0,
@@ -845,175 +805,54 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
                 FeatherSizePx = _engine.WorkingEditProfile.GlobalFeatherSizePx,
                 FeatherStrength = _engine.WorkingEditProfile.GlobalFeatherStrength
             };
-            _engine.WorkingEditProfile.Layers.Add(layer);
-            lastAdded = layer;
+            _engine.WorkingEditProfile.Layers.Insert(0, layer);
+            firstAdded = layer;
         }
 
-        RebuildEditLayerList(lastAdded?.Id);
+        RebuildEditLayerList(firstAdded?.Id, expandedStates);
         NotifyWorkspaceModified();
     }
 
-    private void GenerateSampleLayerDialog()
+    public void MoveEditLayer(int fromIndex, int toIndex)
     {
-        if (_engine.WorkingEditProfile is null)
-        {
-            return;
-        }
+        if (_engine.WorkingEditProfile is null) return;
+        if (fromIndex < 0 || fromIndex >= EditLayers.Count) return;
+        if (toIndex < 0 || toIndex >= EditLayers.Count || fromIndex == toIndex) return;
+        if (EditLayers[fromIndex].IsLocked) return;
 
-        int monW = ActiveMonitorWidth;
-        int monH = ActiveMonitorHeight;
-        int barH = Math.Max(48, (int)Math.Round(monH * 0.055));
-        string profileMasksDir = _engine.ProfileRepository.GetMasksDirectory(ActiveProfileName);
-        Directory.CreateDirectory(profileMasksDir);
+        MaskRegionLayer item = _engine.WorkingEditProfile.Layers[fromIndex];
+        _engine.WorkingEditProfile.Layers.RemoveAt(fromIndex);
+        _engine.WorkingEditProfile.Layers.Insert(toIndex, item);
 
-        var saveDialog = new SaveFileDialog
-        {
-            Title = $"Generate Sample Taskbar / HUD Layer PNG ({ActiveProfileName})",
-            Filter = "PNG Mask Image (*.png)|*.png",
-            InitialDirectory = profileMasksDir,
-            FileName = $"taskbar_layer_{monW}x{barH}.png"
-        };
-
-        if (saveDialog.ShowDialog() != true)
-        {
-            return;
-        }
-
-        try
-        {
-            SampleMaskGenerator.GenerateSolidBarMaskPng(saveDialog.FileName, monW, barH);
-            string storedRelPath = _engine.ProfileRepository.ImportMaskIntoProfile(ActiveProfileName, saveDialog.FileName);
-
-            var layer = new MaskRegionLayer
-            {
-                Id = Guid.NewGuid(),
-                Name = Path.GetFileNameWithoutExtension(saveDialog.FileName),
-                PngFilePath = storedRelPath,
-                IsEnabled = true,
-                OffsetX = 0,
-                OffsetY = monH - barH,
-                ReferenceMonitorWidth = monW,
-                ReferenceMonitorHeight = monH,
-                CachedImageWidth = monW,
-                CachedImageHeight = barH,
-                DimmingStrength = _engine.WorkingEditProfile.GlobalDimmingStrength,
-                FeatherSizePx = _engine.WorkingEditProfile.GlobalFeatherSizePx,
-                FeatherStrength = _engine.WorkingEditProfile.GlobalFeatherStrength
-            };
-            _engine.WorkingEditProfile.Layers.Add(layer);
-            RebuildEditLayerList(layer.Id);
-            NotifyWorkspaceModified();
-            FeedbackMessage = $"Created sample layer '{layer.Name}' in {ActiveProfileName}\\Masks\\ at (0, {layer.OffsetY}).";
-        }
-        catch (Exception ex)
-        {
-            FeedbackMessage = $"Failed to generate sample layer: {ex.Message}";
-        }
-    }
-
-    private void LoadPngIntoSelectedLayer()
-    {
-        if (SelectedEditLayer is null || SelectedEditLayer.IsLocked)
-        {
-            return;
-        }
-
-        string profileMasksDir = _engine.ProfileRepository.GetMasksDirectory(ActiveProfileName);
-        Directory.CreateDirectory(profileMasksDir);
-
-        var dialog = new OpenFileDialog
-        {
-            Title = $"Select PNG Mask for '{SelectedEditLayer.Name}'",
-            Filter = "PNG & Mask Images (*.png;*.bmp;*.tif;*.tiff)|*.png;*.bmp;*.tif;*.tiff|All Files (*.*)|*.*",
-            CheckFileExists = true,
-            InitialDirectory = profileMasksDir
-        };
-
-        if (dialog.ShowDialog() != true)
-        {
-            return;
-        }
-
-        string storedRelPath = _engine.ProfileRepository.ImportMaskIntoProfile(ActiveProfileName, dialog.FileName);
-        string resolvedFullPath = ResolveLayerFilePath(storedRelPath);
-
-        int currentMonX = SelectedEditLayer.OffsetX;
-        int currentMonY = SelectedEditLayer.OffsetY;
-
-        SelectedEditLayer.Model.ReferenceMonitorWidth = ActiveMonitorWidth;
-        SelectedEditLayer.Model.ReferenceMonitorHeight = ActiveMonitorHeight;
-        SelectedEditLayer.Model.OffsetX = currentMonX;
-        SelectedEditLayer.Model.OffsetY = currentMonY;
-
-        (int w, int h) = TryInspectDimensions(resolvedFullPath);
-        SelectedEditLayer.ImageWidth = w;
-        SelectedEditLayer.ImageHeight = h;
-        SelectedEditLayer.ForceReloadPng(storedRelPath);
-        SelectedEditLayer.RefreshMonitorScaleBindings();
-        RaisePreviewInvalidated();
-    }
-
-    private void ToggleSelectedLayerLock()
-    {
-        if (SelectedEditLayer is null) return;
-        SelectedEditLayer.IsLocked = !SelectedEditLayer.IsLocked;
-        OnPropertyChanged(nameof(IsSelectedLayerLocked));
-        OnPropertyChanged(nameof(IsSelectedLayerEditable));
-        OnPropertyChanged(nameof(LockLayerButtonTooltip));
-        RaiseLayerCommandStates();
-    }
-
-    private void RaiseLayerCommandStates()
-    {
-        ToggleLayerLockCommand.RaiseCanExecuteChanged();
-        LoadSelectedLayerPngCommand.RaiseCanExecuteChanged();
-        MoveLayerUpCommand.RaiseCanExecuteChanged();
-        MoveLayerDownCommand.RaiseCanExecuteChanged();
-        RemoveLayerCommand.RaiseCanExecuteChanged();
-        SetDimGlobalCommand.RaiseCanExecuteChanged();
-        SetDimOverrideCommand.RaiseCanExecuteChanged();
-        SetFeatherGlobalCommand.RaiseCanExecuteChanged();
-        SetFeatherOverrideCommand.RaiseCanExecuteChanged();
-    }
-
-    private void MoveSelectedLayerUp()
-    {
-        if (_engine.WorkingEditProfile is null || SelectedEditLayer is null || SelectedEditLayer.IsLocked) return;
-        int idx = EditLayers.IndexOf(SelectedEditLayer);
-        if (idx <= 0) return;
-
-        MaskRegionLayer item = _engine.WorkingEditProfile.Layers[idx];
-        _engine.WorkingEditProfile.Layers.RemoveAt(idx);
-        _engine.WorkingEditProfile.Layers.Insert(idx - 1, item);
-        RebuildEditLayerList(item.Id);
+        EditLayers.Move(fromIndex, toIndex);
         NotifyWorkspaceModified();
     }
 
-    private void MoveSelectedLayerDown()
+    public void RemoveLayer(LayerItemViewModel layer)
     {
-        if (_engine.WorkingEditProfile is null || SelectedEditLayer is null || SelectedEditLayer.IsLocked) return;
-        int idx = EditLayers.IndexOf(SelectedEditLayer);
-        if (idx < 0 || idx >= EditLayers.Count - 1) return;
+        if (_engine.WorkingEditProfile is null || layer.IsLocked)
+        {
+            return;
+        }
 
-        MaskRegionLayer item = _engine.WorkingEditProfile.Layers[idx];
-        _engine.WorkingEditProfile.Layers.RemoveAt(idx);
-        _engine.WorkingEditProfile.Layers.Insert(idx + 1, item);
-        RebuildEditLayerList(item.Id);
-        NotifyWorkspaceModified();
-    }
+        int idx = EditLayers.IndexOf(layer);
+        if (idx < 0)
+        {
+            return;
+        }
 
-    private void RemoveSelectedLayer()
-    {
-        if (_engine.WorkingEditProfile is null || SelectedEditLayer is null || SelectedEditLayer.IsLocked) return;
-        Guid removedId = SelectedEditLayer.Id;
-        int idx = EditLayers.IndexOf(SelectedEditLayer);
-        _engine.WorkingEditProfile.Layers.RemoveAll(l => l.Id == removedId);
+        bool wasSelected = ReferenceEquals(SelectedEditLayer, layer);
+        _engine.WorkingEditProfile.Layers.RemoveAll(l => l.Id == layer.Id);
+        EditLayers.RemoveAt(idx);
+        OnPropertyChanged(nameof(HasNoEditLayers));
 
-        Guid? nextSelect = _engine.WorkingEditProfile.Layers.Count > 0
-            ? _engine.WorkingEditProfile.Layers[Math.Clamp(idx, 0, _engine.WorkingEditProfile.Layers.Count - 1)].Id
-            : null;
+        if (wasSelected)
+        {
+            SelectedEditLayer = EditLayers.Count > 0
+                ? EditLayers[Math.Clamp(idx, 0, EditLayers.Count - 1)]
+                : null;
+        }
 
-        RebuildEditLayerList(nextSelect);
         NotifyWorkspaceModified();
     }
 
@@ -1131,23 +970,38 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(HasNoBakedLayers));
     }
 
-    private void RebuildEditLayerList(Guid? preferredSelectedId)
+    private void RebuildEditLayerList(Guid? preferredSelectedId, IReadOnlyDictionary<Guid, bool>? preservedExpandedStates = null)
     {
+        if (_selectedEditLayer is not null)
+        {
+            _selectedEditLayer.IsSelected = false;
+            _selectedEditLayer = null;
+        }
+
         EditLayers.Clear();
         if (_engine.WorkingEditProfile is { } editProfile)
         {
             foreach (MaskRegionLayer layer in editProfile.Layers)
             {
-                EditLayers.Add(new LayerItemViewModel(
+                var vm = new LayerItemViewModel(
                     layer,
                     () => editProfile.GlobalDimmingStrength,
                     () => editProfile.GlobalFeatherSizePx,
                     () => editProfile.GlobalFeatherStrength,
                     GetActiveMonitorDimensions,
-                    NotifyWorkspaceModified));
+                    NotifyWorkspaceModified,
+                    RemoveLayer);
+
+                if (preservedExpandedStates is not null && preservedExpandedStates.TryGetValue(layer.Id, out bool isExp))
+                {
+                    vm.IsSettingsExpanded = isExp;
+                }
+
+                EditLayers.Add(vm);
             }
         }
 
+        OnPropertyChanged(nameof(HasNoEditLayers));
         SelectedEditLayer = EditLayers.FirstOrDefault(l => l.Id == preferredSelectedId)
             ?? EditLayers.FirstOrDefault();
     }
@@ -1204,13 +1058,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(RuntimeMemoryBannerSubtitle));
         OnPropertyChanged(nameof(BakedManifestHeader));
         OnPropertyChanged(nameof(HasNoBakedLayers));
+        OnPropertyChanged(nameof(HasNoEditLayers));
         OnPropertyChanged(nameof(EditGlobalDimmingPercent));
         OnPropertyChanged(nameof(EditGlobalFeatherSizePx));
         OnPropertyChanged(nameof(EditGlobalFeatherStrengthPercent));
         OnPropertyChanged(nameof(GlobalDimmingSummaryText));
         OnPropertyChanged(nameof(GlobalFeatherSizeSummaryText));
         OnPropertyChanged(nameof(GlobalFeatherStrengthSummaryText));
-        OnPropertyChanged(nameof(LivePreviewHintText));
         OnPropertyChanged(nameof(DisplayLayers));
 
         OpenCreateProfilePopupCommand.RaiseCanExecuteChanged();
@@ -1274,7 +1128,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(EngineStatusText));
         OnPropertyChanged(nameof(RuntimeMemoryBannerTitle));
         OnPropertyChanged(nameof(RuntimeMemoryBannerSubtitle));
-        OnPropertyChanged(nameof(LivePreviewHintText));
     }
 
     private void OnEngineBakedCompleted(object? sender, EventArgs e)

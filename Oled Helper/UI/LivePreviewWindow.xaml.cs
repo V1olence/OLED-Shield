@@ -1,15 +1,25 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace OledHelper.UI;
 
 /// <summary>
-/// Separate toggleable Live Preview window. Completely closed and disposed when hidden or when Bake completes,
-/// freeing all downscaled preview thumbnails from RAM and VRAM.
+/// Dedicated Overlay Editor &amp; Live Layer Preview window.
+/// Hosts Global Settings, draggable/collapsible per-layer cards, background controls, Save/Bake,
+/// and the event-driven <see cref="LivePreviewCanvas"/>. Completely disposed upon close or Save,
+/// freeing all downscaled preview thumbnails and GPU editing buffers from RAM and VRAM.
 /// </summary>
 public partial class LivePreviewWindow : Window
 {
     private readonly SettingsViewModel _viewModel;
     private bool _suppressScrollSync;
+
+    private LayerItemViewModel? _reorderCandidateLayer;
+    private Point _reorderStartPoint;
+    private bool _isReorderingLayer;
 
     public LivePreviewWindow(SettingsViewModel viewModel)
     {
@@ -94,16 +104,179 @@ public partial class LivePreviewWindow : Window
         PreviewSurface.SetScrollOffset(scrollOffsetX: e.NewValue, scrollOffsetY: null);
     }
 
-    private void ClosePreview_Click(object sender, RoutedEventArgs e)
+    private void NumericTextBox_KeyDown(object sender, KeyEventArgs e)
     {
-        Close();
+        if (e.Key == Key.Enter && sender is TextBox tb)
+        {
+            tb.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+    }
+
+    // --- Layer Card Selection & Drag-to-Reorder ---
+
+    private void LayerCard_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: LayerItemViewModel layer } &&
+            !ReferenceEquals(_viewModel.SelectedEditLayer, layer))
+        {
+            _viewModel.SelectedEditLayer = layer;
+        }
+    }
+
+    private void LayerCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: LayerItemViewModel layer } cardRoot)
+        {
+            return;
+        }
+
+        if (layer.IsLocked || IsInteractiveDescendant(e.OriginalSource as DependencyObject, cardRoot))
+        {
+            return;
+        }
+
+        _reorderCandidateLayer = layer;
+        _reorderStartPoint = e.GetPosition(LayersScrollViewer);
+        _isReorderingLayer = false;
+    }
+
+    private void LayersScrollViewer_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_reorderCandidateLayer is null)
+        {
+            return;
+        }
+
+        if (e.LeftButton != MouseButtonState.Pressed || _reorderCandidateLayer.IsLocked)
+        {
+            EndLayerReorder();
+            return;
+        }
+
+        Point pos = e.GetPosition(LayersScrollViewer);
+        if (!_isReorderingLayer)
+        {
+            if (Math.Abs(pos.Y - _reorderStartPoint.Y) < Math.Max(4.0, SystemParameters.MinimumVerticalDragDistance))
+            {
+                return;
+            }
+
+            _isReorderingLayer = true;
+            LayersScrollViewer.CaptureMouse();
+            Mouse.OverrideCursor = Cursors.SizeNS;
+        }
+
+        // Auto-scroll near top or bottom edges of the layers list
+        const double edgeZone = 26.0;
+        if (pos.Y < edgeZone && LayersScrollViewer.VerticalOffset > 0)
+        {
+            LayersScrollViewer.ScrollToVerticalOffset(Math.Max(0, LayersScrollViewer.VerticalOffset - 8));
+        }
+        else if (pos.Y > LayersScrollViewer.ActualHeight - edgeZone &&
+                 LayersScrollViewer.VerticalOffset < LayersScrollViewer.ScrollableHeight)
+        {
+            LayersScrollViewer.ScrollToVerticalOffset(
+                Math.Min(LayersScrollViewer.ScrollableHeight, LayersScrollViewer.VerticalOffset + 8));
+        }
+
+        int currentIdx = _viewModel.EditLayers.IndexOf(_reorderCandidateLayer);
+        if (currentIdx < 0)
+        {
+            EndLayerReorder();
+            return;
+        }
+
+        if (currentIdx > 0 &&
+            LayersItemsControl.ItemContainerGenerator.ContainerFromIndex(currentIdx - 1) is FrameworkElement prevContainer)
+        {
+            Point relPrev = e.GetPosition(prevContainer);
+            if (relPrev.Y < prevContainer.ActualHeight * 0.5)
+            {
+                _viewModel.MoveEditLayer(currentIdx, currentIdx - 1);
+                LayersItemsControl.UpdateLayout();
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (currentIdx < _viewModel.EditLayers.Count - 1 &&
+            LayersItemsControl.ItemContainerGenerator.ContainerFromIndex(currentIdx + 1) is FrameworkElement nextContainer)
+        {
+            Point relNext = e.GetPosition(nextContainer);
+            if (relNext.Y > nextContainer.ActualHeight * 0.5)
+            {
+                _viewModel.MoveEditLayer(currentIdx, currentIdx + 1);
+                LayersItemsControl.UpdateLayout();
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void LayersScrollViewer_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_reorderCandidateLayer is not null)
+        {
+            bool wasReordering = _isReorderingLayer;
+            EndLayerReorder();
+            if (wasReordering)
+            {
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void LayersScrollViewer_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        EndLayerReorder();
+    }
+
+    private void EndLayerReorder()
+    {
+        _reorderCandidateLayer = null;
+        if (_isReorderingLayer)
+        {
+            _isReorderingLayer = false;
+            Mouse.OverrideCursor = null;
+            if (LayersScrollViewer.IsMouseCaptured)
+            {
+                LayersScrollViewer.ReleaseMouseCapture();
+            }
+        }
+    }
+
+    private static bool IsInteractiveDescendant(DependencyObject? source, DependencyObject stopAt)
+    {
+        DependencyObject? curr = source;
+        while (curr is not null && !ReferenceEquals(curr, stopAt))
+        {
+            if (curr is ButtonBase or TextBoxBase or Slider or Thumb or ScrollBar)
+            {
+                return true;
+            }
+
+            curr = curr is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(curr)
+                : LogicalTreeHelper.GetParent(curr);
+        }
+
+        return false;
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        EndLayerReorder();
         PreviewSurface.ViewportChanged -= OnPreviewViewportChanged;
         _viewModel.PreviewInvalidated -= OnPreviewInvalidated;
         PreviewSurface.Dispose();
+
+        // If closed via window X without clicking Save, discard unsaved Edit Mode buffers and restore baked overlay.
+        if (_viewModel.IsEditMode)
+        {
+            _viewModel.CancelEditMode();
+        }
+
         DataContext = null;
         base.OnClosed(e);
     }

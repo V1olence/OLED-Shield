@@ -17,6 +17,10 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
     private readonly Func<double> _getGlobalFeatherStrength;
     private readonly Func<(int Width, int Height)> _getActiveMonitorSize;
     private readonly Action _onModified;
+    private readonly Action<LayerItemViewModel>? _onDeleteRequested;
+
+    private bool _isSelected;
+    private bool _isSettingsExpanded = true;
 
     public LayerItemViewModel(
         MaskRegionLayer model,
@@ -24,14 +28,37 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         Func<int> getGlobalFeatherSize,
         Func<double> getGlobalFeatherStrength,
         Func<(int Width, int Height)> getActiveMonitorSize,
-        Action onModified)
+        Action onModified,
+        Action<LayerItemViewModel>? onDeleteRequested = null)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
+        _model.ChannelMode = MaskChannelMode.AlphaChannel;
         _getGlobalDimming = getGlobalDimming ?? throw new ArgumentNullException(nameof(getGlobalDimming));
         _getGlobalFeatherSize = getGlobalFeatherSize ?? throw new ArgumentNullException(nameof(getGlobalFeatherSize));
         _getGlobalFeatherStrength = getGlobalFeatherStrength ?? throw new ArgumentNullException(nameof(getGlobalFeatherStrength));
         _getActiveMonitorSize = getActiveMonitorSize ?? throw new ArgumentNullException(nameof(getActiveMonitorSize));
         _onModified = onModified ?? throw new ArgumentNullException(nameof(onModified));
+        _onDeleteRequested = onDeleteRequested;
+
+        ToggleLockCommand = new RelayCommand(() => IsLocked = !IsLocked);
+        DeleteLayerCommand = new RelayCommand(() => _onDeleteRequested?.Invoke(this), () => IsUnlocked);
+        ToggleSettingsExpandedCommand = new RelayCommand(() => IsSettingsExpanded = !IsSettingsExpanded);
+
+        ToggleDimmingModeCommand = new RelayCommand(() => { if (IsUnlocked) OverrideDimming = !OverrideDimming; }, () => IsUnlocked);
+        ToggleFeatherSizeModeCommand = new RelayCommand(() => { if (IsUnlocked) OverrideFeatherSize = !OverrideFeatherSize; }, () => IsUnlocked);
+        ToggleFeatherStrengthModeCommand = new RelayCommand(() => { if (IsUnlocked) OverrideFeatherStrength = !OverrideFeatherStrength; }, () => IsUnlocked);
+
+        StepOffsetXUpCommand = new RelayCommand(() => { if (IsUnlocked) OffsetX += 1; }, () => IsUnlocked);
+        StepOffsetXDownCommand = new RelayCommand(() => { if (IsUnlocked) OffsetX -= 1; }, () => IsUnlocked);
+        StepOffsetYUpCommand = new RelayCommand(() => { if (IsUnlocked) OffsetY += 1; }, () => IsUnlocked);
+        StepOffsetYDownCommand = new RelayCommand(() => { if (IsUnlocked) OffsetY -= 1; }, () => IsUnlocked);
+
+        StepDimmingUpCommand = new RelayCommand(() => { if (IsUnlocked) DisplayDimmingPercent += 1; }, () => IsUnlocked);
+        StepDimmingDownCommand = new RelayCommand(() => { if (IsUnlocked) DisplayDimmingPercent -= 1; }, () => IsUnlocked);
+        StepFeatherSizeUpCommand = new RelayCommand(() => { if (IsUnlocked) DisplayFeatherSizePx += 1; }, () => IsUnlocked);
+        StepFeatherSizeDownCommand = new RelayCommand(() => { if (IsUnlocked) DisplayFeatherSizePx -= 1; }, () => IsUnlocked);
+        StepFeatherStrengthUpCommand = new RelayCommand(() => { if (IsUnlocked) DisplayFeatherStrengthPercent += 1; }, () => IsUnlocked);
+        StepFeatherStrengthDownCommand = new RelayCommand(() => { if (IsUnlocked) DisplayFeatherStrengthPercent -= 1; }, () => IsUnlocked);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -39,12 +66,57 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
     public MaskRegionLayer Model => _model;
     public Guid Id => _model.Id;
 
+    public RelayCommand ToggleLockCommand { get; }
+    public RelayCommand DeleteLayerCommand { get; }
+    public RelayCommand ToggleSettingsExpandedCommand { get; }
+
+    public RelayCommand ToggleDimmingModeCommand { get; }
+    public RelayCommand ToggleFeatherSizeModeCommand { get; }
+    public RelayCommand ToggleFeatherStrengthModeCommand { get; }
+
+    public RelayCommand StepOffsetXUpCommand { get; }
+    public RelayCommand StepOffsetXDownCommand { get; }
+    public RelayCommand StepOffsetYUpCommand { get; }
+    public RelayCommand StepOffsetYDownCommand { get; }
+
+    public RelayCommand StepDimmingUpCommand { get; }
+    public RelayCommand StepDimmingDownCommand { get; }
+    public RelayCommand StepFeatherSizeUpCommand { get; }
+    public RelayCommand StepFeatherSizeDownCommand { get; }
+    public RelayCommand StepFeatherStrengthUpCommand { get; }
+    public RelayCommand StepFeatherStrengthDownCommand { get; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsSettingsExpanded
+    {
+        get => _isSettingsExpanded;
+        set
+        {
+            if (_isSettingsExpanded == value) return;
+            _isSettingsExpanded = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsSettingsCollapsed));
+        }
+    }
+
+    public bool IsSettingsCollapsed => !_isSettingsExpanded;
+
     public string Name
     {
         get => _model.Name;
         set
         {
-            if (_model.Name == value) return;
+            if (_model.IsLocked || _model.Name == value) return;
             _model.Name = value;
             OnPropertyChanged();
             _onModified();
@@ -145,6 +217,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
             _model.IsLocked = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsUnlocked));
+            RaiseLockDependentCommands();
             _onModified();
         }
     }
@@ -163,7 +236,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         }
         set
         {
-            if (value == OffsetX) return;
+            if (_model.IsLocked || value == OffsetX) return;
             (float sx, _, _) = GetCurrentMonitorScale();
             _model.OffsetX = (int)Math.Round(value / Math.Max(0.0001f, sx));
             OnPropertyChanged();
@@ -184,7 +257,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         }
         set
         {
-            if (value == OffsetY) return;
+            if (_model.IsLocked || value == OffsetY) return;
             (_, float sy, _) = GetCurrentMonitorScale();
             _model.OffsetY = (int)Math.Round(value / Math.Max(0.0001f, sy));
             OnPropertyChanged();
@@ -222,17 +295,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
 
     public string CoordinatesDisplay => $"({OffsetX}, {OffsetY})";
 
-    public MaskChannelMode ChannelMode
-    {
-        get => _model.ChannelMode;
-        set
-        {
-            if (_model.ChannelMode == value) return;
-            _model.ChannelMode = value;
-            OnPropertyChanged();
-            _onModified();
-        }
-    }
+    public MaskChannelMode ChannelMode => MaskChannelMode.AlphaChannel;
 
     // --- Hierarchical Dimming (Region Override Strictly Takes Priority Over Global) ---
 
@@ -252,15 +315,14 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         }
     }
 
-    public bool IsInheritingGlobalDimming => !_model.OverrideDimming;
-
     public int DisplayDimmingPercent
     {
         get => (int)Math.Round(ResolveEffectiveDimming(_getGlobalDimming()) * 100.0);
         set
         {
+            if (_model.IsLocked) return;
             int clamped = Math.Clamp(value, 0, 100);
-            if (clamped == DisplayDimmingPercent)
+            if (_model.OverrideDimming && clamped == DisplayDimmingPercent)
             {
                 return;
             }
@@ -272,53 +334,47 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         }
     }
 
-    public string DimmingValueLabel => $"{DisplayDimmingPercent}%";
+    public string DimmingModeBadgeText => OverrideDimming ? "[⚡ Override]" : "[Global]";
     public string DimmingShortValueText => OverrideDimming ? $"{DisplayDimmingPercent}%" : $"G:{DisplayDimmingPercent}%";
-    public string DimmingBadgeText => OverrideDimming ? $"⚡{DisplayDimmingPercent}%" : $"G:{DisplayDimmingPercent}%";
-    public string DimmingPriorityStatusText => OverrideDimming ? "PRIORITY OVERRIDE" : $"Following Global ({DisplayDimmingPercent}%)";
 
-    // --- Hierarchical Outward Feathering (Region Override Takes Priority Over Global) ---
+    // --- Hierarchical Gradient Size (Independent Per-Region Override) ---
 
-    public bool OverrideFeather
+    public bool OverrideFeatherSize
     {
-        get => _model.OverrideFeather;
+        get => _model.OverrideFeatherSize;
         set
         {
-            if (_model.OverrideFeather == value) return;
-            if (value && !_model.OverrideFeather)
+            if (_model.OverrideFeatherSize == value) return;
+            if (value && !_model.OverrideFeatherSize)
             {
                 _model.FeatherSizePx = _getGlobalFeatherSize();
-                _model.FeatherStrength = _getGlobalFeatherStrength();
             }
-            _model.OverrideFeather = value;
-            NotifyFeatherProperties();
+            _model.OverrideFeatherSize = value;
+            NotifyFeatherSizeProperties();
             _onModified();
         }
     }
-
-    public bool IsInheritingGlobalFeather => !_model.OverrideFeather;
 
     public int DisplayFeatherSizePx
     {
         get => ResolveEffectiveFeatherSize(_getGlobalFeatherSize());
         set
         {
+            if (_model.IsLocked) return;
             int clamped = Math.Clamp(value, 0, 200);
-            if (clamped == DisplayFeatherSizePx)
+            if (_model.OverrideFeatherSize && clamped == DisplayFeatherSizePx)
             {
                 return;
             }
 
-            if (!_model.OverrideFeather)
-            {
-                _model.FeatherStrength = _getGlobalFeatherStrength();
-                _model.OverrideFeather = true;
-            }
+            _model.OverrideFeatherSize = true;
             _model.FeatherSizePx = clamped;
-            NotifyFeatherProperties();
+            NotifyFeatherSizeProperties();
             _onModified();
         }
     }
+
+    public string FeatherSizeModeBadgeText => OverrideFeatherSize ? "[⚡ Override]" : "[Global]";
 
     public int ScaledEffectiveFeatherSizePx
     {
@@ -329,33 +385,47 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         }
     }
 
+    // --- Hierarchical Gradient Strength (Independent Per-Region Override) ---
+
+    public bool OverrideFeatherStrength
+    {
+        get => _model.OverrideFeatherStrength;
+        set
+        {
+            if (_model.OverrideFeatherStrength == value) return;
+            if (value && !_model.OverrideFeatherStrength)
+            {
+                _model.FeatherStrength = _getGlobalFeatherStrength();
+            }
+            _model.OverrideFeatherStrength = value;
+            NotifyFeatherStrengthProperties();
+            _onModified();
+        }
+    }
+
     public int DisplayFeatherStrengthPercent
     {
         get => (int)Math.Round(ResolveEffectiveFeatherStrength(_getGlobalFeatherStrength()) * 100.0);
         set
         {
+            if (_model.IsLocked) return;
             int clamped = Math.Clamp(value, 0, 100);
-            if (clamped == DisplayFeatherStrengthPercent)
+            if (_model.OverrideFeatherStrength && clamped == DisplayFeatherStrengthPercent)
             {
                 return;
             }
 
-            if (!_model.OverrideFeather)
-            {
-                _model.FeatherSizePx = _getGlobalFeatherSize();
-                _model.OverrideFeather = true;
-            }
+            _model.OverrideFeatherStrength = true;
             _model.FeatherStrength = clamped / 100.0;
-            NotifyFeatherProperties();
+            NotifyFeatherStrengthProperties();
             _onModified();
         }
     }
 
-    public string FeatherSizeLabel => $"{DisplayFeatherSizePx} px";
+    public string FeatherStrengthModeBadgeText => OverrideFeatherStrength ? "[⚡ Override]" : "[Global]";
+
+    public bool HasAnyFeatherOverride => OverrideFeatherSize || OverrideFeatherStrength;
     public string FeatherShortValueText => $"{ScaledEffectiveFeatherSizePx}px";
-    public string FeatherStrengthLabel => $"{DisplayFeatherStrengthPercent}%";
-    public string FeatherBadgeText => OverrideFeather ? $"⚡{ScaledEffectiveFeatherSizePx}px" : $"{ScaledEffectiveFeatherSizePx}px";
-    public string FeatherPriorityStatusText => OverrideFeather ? "PRIORITY OVERRIDE" : "Following Global";
 
     public double ResolveEffectiveDimming(double globalDimming) => _model.ResolveEffectiveDimming(globalDimming);
     public int ResolveEffectiveFeatherSize(int globalSize) => _model.ResolveEffectiveFeatherSize(globalSize);
@@ -367,9 +437,13 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         {
             NotifyDimmingProperties();
         }
-        if (!_model.OverrideFeather)
+        if (!_model.OverrideFeatherSize)
         {
-            NotifyFeatherProperties();
+            NotifyFeatherSizeProperties();
+        }
+        if (!_model.OverrideFeatherStrength)
+        {
+            NotifyFeatherStrengthProperties();
         }
     }
 
@@ -383,7 +457,6 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ImageDimensionsDisplay));
         OnPropertyChanged(nameof(ScaledEffectiveFeatherSizePx));
         OnPropertyChanged(nameof(FeatherShortValueText));
-        OnPropertyChanged(nameof(FeatherBadgeText));
     }
 
     private (float ScaleX, float ScaleY, float UniformScale) GetCurrentMonitorScale()
@@ -392,29 +465,48 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         return _model.ComputeScaleForMonitor(monW, monH);
     }
 
+    private void RaiseLockDependentCommands()
+    {
+        DeleteLayerCommand.RaiseCanExecuteChanged();
+        ToggleDimmingModeCommand.RaiseCanExecuteChanged();
+        ToggleFeatherSizeModeCommand.RaiseCanExecuteChanged();
+        ToggleFeatherStrengthModeCommand.RaiseCanExecuteChanged();
+        StepOffsetXUpCommand.RaiseCanExecuteChanged();
+        StepOffsetXDownCommand.RaiseCanExecuteChanged();
+        StepOffsetYUpCommand.RaiseCanExecuteChanged();
+        StepOffsetYDownCommand.RaiseCanExecuteChanged();
+        StepDimmingUpCommand.RaiseCanExecuteChanged();
+        StepDimmingDownCommand.RaiseCanExecuteChanged();
+        StepFeatherSizeUpCommand.RaiseCanExecuteChanged();
+        StepFeatherSizeDownCommand.RaiseCanExecuteChanged();
+        StepFeatherStrengthUpCommand.RaiseCanExecuteChanged();
+        StepFeatherStrengthDownCommand.RaiseCanExecuteChanged();
+    }
+
     private void NotifyDimmingProperties()
     {
         OnPropertyChanged(nameof(OverrideDimming));
-        OnPropertyChanged(nameof(IsInheritingGlobalDimming));
         OnPropertyChanged(nameof(DisplayDimmingPercent));
-        OnPropertyChanged(nameof(DimmingValueLabel));
+        OnPropertyChanged(nameof(DimmingModeBadgeText));
         OnPropertyChanged(nameof(DimmingShortValueText));
-        OnPropertyChanged(nameof(DimmingBadgeText));
-        OnPropertyChanged(nameof(DimmingPriorityStatusText));
     }
 
-    private void NotifyFeatherProperties()
+    private void NotifyFeatherSizeProperties()
     {
-        OnPropertyChanged(nameof(OverrideFeather));
-        OnPropertyChanged(nameof(IsInheritingGlobalFeather));
+        OnPropertyChanged(nameof(OverrideFeatherSize));
+        OnPropertyChanged(nameof(HasAnyFeatherOverride));
         OnPropertyChanged(nameof(DisplayFeatherSizePx));
+        OnPropertyChanged(nameof(FeatherSizeModeBadgeText));
         OnPropertyChanged(nameof(ScaledEffectiveFeatherSizePx));
-        OnPropertyChanged(nameof(DisplayFeatherStrengthPercent));
-        OnPropertyChanged(nameof(FeatherSizeLabel));
         OnPropertyChanged(nameof(FeatherShortValueText));
-        OnPropertyChanged(nameof(FeatherStrengthLabel));
-        OnPropertyChanged(nameof(FeatherBadgeText));
-        OnPropertyChanged(nameof(FeatherPriorityStatusText));
+    }
+
+    private void NotifyFeatherStrengthProperties()
+    {
+        OnPropertyChanged(nameof(OverrideFeatherStrength));
+        OnPropertyChanged(nameof(HasAnyFeatherOverride));
+        OnPropertyChanged(nameof(DisplayFeatherStrengthPercent));
+        OnPropertyChanged(nameof(FeatherStrengthModeBadgeText));
     }
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>

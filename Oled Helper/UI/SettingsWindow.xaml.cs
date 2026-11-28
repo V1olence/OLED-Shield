@@ -16,7 +16,7 @@ public partial class SettingsWindow : Window
         DataContext = _viewModel;
         InitializeComponent();
 
-        _viewModel.RequestLivePreviewToggle += OnRequestLivePreviewToggle;
+        _viewModel.RequestOpenLivePreview += OnRequestOpenLivePreview;
         _viewModel.RequestCloseLivePreview += OnRequestCloseLivePreview;
     }
 
@@ -29,19 +29,19 @@ public partial class SettingsWindow : Window
     public bool IsLivePreviewWindowOpen => _livePreviewWindow is not null;
     public LivePreviewWindow? ActiveLivePreviewWindow => _livePreviewWindow;
 
-    public void ToggleLivePreviewWindow()
+    public void OpenOrActivateLivePreviewWindow()
     {
-        if (_livePreviewWindow is not null)
+        if (_livePreviewWindow is { IsLoaded: true })
         {
-            CloseLivePreviewWindow();
+            if (_livePreviewWindow.WindowState == WindowState.Minimized)
+            {
+                _livePreviewWindow.WindowState = WindowState.Normal;
+            }
+            _livePreviewWindow.Activate();
             return;
         }
 
-        _livePreviewWindow = new LivePreviewWindow(_viewModel)
-        {
-            Left = Left + Width + 12,
-            Top = Top
-        };
+        _livePreviewWindow = new LivePreviewWindow(_viewModel);
         _livePreviewWindow.Closed += (_, _) =>
         {
             _livePreviewWindow = null;
@@ -50,6 +50,7 @@ public partial class SettingsWindow : Window
 
         _viewModel.IsLivePreviewOpen = true;
         _livePreviewWindow.Show();
+        _livePreviewWindow.Activate();
     }
 
     public void CloseLivePreviewWindow()
@@ -66,14 +67,14 @@ public partial class SettingsWindow : Window
         toClose.Close();
     }
 
-    private void OnRequestLivePreviewToggle(object? sender, EventArgs e) => ToggleLivePreviewWindow();
+    private void OnRequestOpenLivePreview(object? sender, EventArgs e) => OpenOrActivateLivePreviewWindow();
 
     private void OnRequestCloseLivePreview(object? sender, EventArgs e) => CloseLivePreviewWindow();
 
     protected override void OnClosed(EventArgs e)
     {
         CloseLivePreviewWindow();
-        _viewModel.RequestLivePreviewToggle -= OnRequestLivePreviewToggle;
+        _viewModel.RequestOpenLivePreview -= OnRequestOpenLivePreview;
         _viewModel.RequestCloseLivePreview -= OnRequestCloseLivePreview;
         _viewModel.Detach();
         base.OnClosed(e);

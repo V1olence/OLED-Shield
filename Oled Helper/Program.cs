@@ -384,13 +384,13 @@ public static class Program
             vm.StartMinimizedToTray = true;
             vm.MinimizeToTrayOnClose = true;
 
-            // 6. Verify Live Layer Preview independence from Overlay Active + Per-Profile Custom Background lifecycle
+            // 6. Verify Live Layer Preview Editor lifecycle, independent overrides, drag reorder, and custom background
             vm.IsOverlayEnabled = false; // Pause physical overlay!
             vm.SetPreviewBackgroundPath(customBgPng);
-            settingsWin.ToggleLivePreviewWindow();
+            vm.EnterEditModeCommand.Execute(null);
 
             LivePreviewWindow previewWin = settingsWin.ActiveLivePreviewWindow
-                ?? throw new InvalidOperationException("LivePreviewWindow did not open.");
+                ?? throw new InvalidOperationException("EnterEditModeCommand did not open LivePreviewWindow.");
             previewWin.UpdateLayout();
 
             previewWin.Canvas.Measure(new System.Windows.Size(600, 340));
@@ -406,22 +406,42 @@ public static class Program
                 throw new InvalidOperationException($"LivePreviewCanvas blanked out when Overlay Active was disabled (rendered {previewWin.Canvas.LastRenderedLayerCount} layers, expected 3).");
             }
 
+            // Verify independent [Global] / [Override] for Size vs Strength and drag-reorder MoveEditLayer
+            LayerItemViewModel topEditLayer = vm.EditLayers[0];
+            if (topEditLayer.ChannelMode != MaskChannelMode.AlphaChannel)
+            {
+                throw new InvalidOperationException("Layer ChannelMode must always be AlphaChannel.");
+            }
+            topEditLayer.DisplayFeatherSizePx = 84;
+            if (!topEditLayer.OverrideFeatherSize || topEditLayer.OverrideFeatherStrength)
+            {
+                throw new InvalidOperationException("Modifying DisplayFeatherSizePx should independently override size without overriding strength.");
+            }
+            Guid firstIdBeforeMove = vm.EditLayers[0].Id;
+            vm.MoveEditLayer(0, 1);
+            if (vm.EditLayers[1].Id != firstIdBeforeMove || engine.WorkingEditProfile!.Layers[1].Id != firstIdBeforeMove)
+            {
+                throw new InvalidOperationException("MoveEditLayer failed to reorder EditLayers and WorkingEditProfile.Layers in sync.");
+            }
+
             LivePreviewCanvas capturedCanvasRef = previewWin.Canvas;
             settingsWin.CloseLivePreviewWindow();
-            if (capturedCanvasRef.HasLoadedBackgroundInMemory)
+            if (capturedCanvasRef.HasLoadedBackgroundInMemory || engine.IsEditMode || engine.LoadedEditLayerBitmapCount != 0)
             {
-                throw new InvalidOperationException("Custom background bitmap was NOT disposed when LivePreviewWindow closed.");
+                throw new InvalidOperationException("Closing LivePreviewWindow via X did not dispose background bitmap or cancel Edit Mode.");
             }
-            if (!string.Equals(repo.GetActive().PreviewBackgroundImagePath, customBgPng, StringComparison.OrdinalIgnoreCase))
+            string expectedProfileBgPath = Path.Combine(repo.GetProfileDirectory("Default"), "preview_background.png");
+            if (!string.Equals(repo.GetActive().PreviewBackgroundImagePath, "preview_background.png", StringComparison.OrdinalIgnoreCase) ||
+                !File.Exists(expectedProfileBgPath))
             {
-                throw new InvalidOperationException("PreviewBackgroundImagePath was not persisted in profile.json after closing preview.");
+                throw new InvalidOperationException("PreviewBackgroundImagePath was not copied into the profile folder and persisted in profile.json.");
             }
             vm.ClearPreviewBackgroundCommand.Execute(null);
-            if (repo.GetActive().PreviewBackgroundImagePath is not null)
+            if (repo.GetActive().PreviewBackgroundImagePath is not null || File.Exists(expectedProfileBgPath))
             {
-                throw new InvalidOperationException("ClearPreviewBackgroundCommand did not clear path in profile.json.");
+                throw new InvalidOperationException("ClearPreviewBackgroundCommand did not clear path or remove profile preview_background.png.");
             }
-            Console.WriteLine("[PASS] Independent Live Preview & Per-Profile Background: Rendered 3 relative Masks\\ layers while Overlay=OFF.");
+            Console.WriteLine("[PASS] Live Preview Editor: Independent overrides, drag reorder, AlphaChannel mode, and X-close cleanup verified.");
 
             // 7. Verify Monitor Switch -> Proportional Scaling (4K -> QHD -> 4K) + Automatic Re-Bake of baked_overlay.png
             vm.IsOverlayEnabled = true;
@@ -451,13 +471,16 @@ public static class Program
             }
             Console.WriteLine("[PASS] Monitor Switch Auto-Rebake & Proportional Scaling: 4K -> QHD (2080, 973) -> 4K (3120, 1460) updated baked_overlay.png cleanly.");
 
-            // Verify Edit Mode -> Bake auto-closes Live Preview Window and unloads all edit layer bitmaps
-            settingsWin.ToggleLivePreviewWindow();
+            // Verify Edit Mode -> Save (BakeOverlayCommand) auto-closes Live Preview Window and unloads all edit layer bitmaps
             vm.EnterEditModeCommand.Execute(null);
+            if (!settingsWin.IsLivePreviewWindowOpen)
+            {
+                throw new InvalidOperationException("LivePreviewWindow did not open on EnterEditModeCommand.");
+            }
             vm.BakeOverlayCommand.Execute(null);
             if (settingsWin.IsLivePreviewWindowOpen || engine.IsEditMode || engine.LoadedEditLayerBitmapCount != 0)
             {
-                throw new InvalidOperationException("Bake failed to auto-close LivePreviewWindow or unload edit buffers.");
+                throw new InvalidOperationException("Save/Bake failed to auto-close LivePreviewWindow or unload edit buffers.");
             }
 
             // 8. Hardware GPU Pixel Verification: Superimposed layers MUST NOT blend — topmost layer (index 0) strictly wins!

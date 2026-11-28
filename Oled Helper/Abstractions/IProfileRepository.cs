@@ -24,6 +24,7 @@ public interface IProfileRepository
 
     string ImportMaskIntoProfile(string profileName, string sourceFilePath);
     string ResolveLayerMaskPath(string profileName, string storedPath);
+    string? ImportPreviewBackgroundIntoProfile(string profileName, string? sourceFilePath);
 
     bool TryValidateProfileName(string? proposedName, out string sanitizedName, out string? errorMessage, string? ignoreCurrentName = null);
 
