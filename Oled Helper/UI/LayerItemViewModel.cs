@@ -129,12 +129,27 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         get => _model.IsEnabled;
         set
         {
-            if (_model.IsEnabled == value) return;
+            if (_model.IsLocked || _model.IsEnabled == value) return;
             _model.IsEnabled = value;
             OnPropertyChanged();
             _onModified();
         }
     }
+
+    public bool IsLocked
+    {
+        get => _model.IsLocked;
+        set
+        {
+            if (_model.IsLocked == value) return;
+            _model.IsLocked = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsUnlocked));
+            _onModified();
+        }
+    }
+
+    public bool IsUnlocked => !_model.IsLocked;
 
     /// <summary>
     /// Physical X coordinate mapped proportionally to the currently selected target monitor.
@@ -180,6 +195,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
 
     public void SetOffsetsFromDrag(int targetMonitorX, int targetMonitorY)
     {
+        if (_model.IsLocked) return;
         (float sx, float sy, _) = GetCurrentMonitorScale();
         int newRefX = (int)Math.Round(targetMonitorX / Math.Max(0.0001f, sx));
         int newRefY = (int)Math.Round(targetMonitorY / Math.Max(0.0001f, sy));

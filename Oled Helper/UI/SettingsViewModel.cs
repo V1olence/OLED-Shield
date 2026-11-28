@@ -87,15 +87,16 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
         AddLayerFromFileCommand = new RelayCommand(AddLayerFromPngDialog);
         GenerateSampleLayerCommand = new RelayCommand(GenerateSampleLayerDialog);
-        LoadSelectedLayerPngCommand = new RelayCommand(LoadPngIntoSelectedLayer, () => SelectedEditLayer is not null);
-        MoveLayerUpCommand = new RelayCommand(MoveSelectedLayerUp, () => SelectedEditLayer is not null);
-        MoveLayerDownCommand = new RelayCommand(MoveSelectedLayerDown, () => SelectedEditLayer is not null);
-        RemoveLayerCommand = new RelayCommand(RemoveSelectedLayer, () => SelectedEditLayer is not null);
+        ToggleLayerLockCommand = new RelayCommand(ToggleSelectedLayerLock, () => SelectedEditLayer is not null);
+        LoadSelectedLayerPngCommand = new RelayCommand(LoadPngIntoSelectedLayer, () => IsSelectedLayerEditable);
+        MoveLayerUpCommand = new RelayCommand(MoveSelectedLayerUp, () => IsSelectedLayerEditable);
+        MoveLayerDownCommand = new RelayCommand(MoveSelectedLayerDown, () => IsSelectedLayerEditable);
+        RemoveLayerCommand = new RelayCommand(RemoveSelectedLayer, () => IsSelectedLayerEditable);
 
-        SetDimGlobalCommand = new RelayCommand(() => { if (SelectedEditLayer is not null) SelectedEditLayer.OverrideDimming = false; });
-        SetDimOverrideCommand = new RelayCommand(() => { if (SelectedEditLayer is not null) SelectedEditLayer.OverrideDimming = true; });
-        SetFeatherGlobalCommand = new RelayCommand(() => { if (SelectedEditLayer is not null) SelectedEditLayer.OverrideFeather = false; });
-        SetFeatherOverrideCommand = new RelayCommand(() => { if (SelectedEditLayer is not null) SelectedEditLayer.OverrideFeather = true; });
+        SetDimGlobalCommand = new RelayCommand(() => { if (IsSelectedLayerEditable) SelectedEditLayer!.OverrideDimming = false; }, () => IsSelectedLayerEditable);
+        SetDimOverrideCommand = new RelayCommand(() => { if (IsSelectedLayerEditable) SelectedEditLayer!.OverrideDimming = true; }, () => IsSelectedLayerEditable);
+        SetFeatherGlobalCommand = new RelayCommand(() => { if (IsSelectedLayerEditable) SelectedEditLayer!.OverrideFeather = false; }, () => IsSelectedLayerEditable);
+        SetFeatherOverrideCommand = new RelayCommand(() => { if (IsSelectedLayerEditable) SelectedEditLayer!.OverrideFeather = true; }, () => IsSelectedLayerEditable);
 
         RefreshMonitorsCommand = new RelayCommand(RefreshMonitors);
         BeginCaptureHotkeyCommand = new RelayCommand(() => IsCapturingHotkey = !IsCapturingHotkey);
@@ -140,6 +141,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public RelayCommand AddLayerFromFileCommand { get; }
     public RelayCommand GenerateSampleLayerCommand { get; }
+    public RelayCommand ToggleLayerLockCommand { get; }
     public RelayCommand LoadSelectedLayerPngCommand { get; }
     public RelayCommand MoveLayerUpCommand { get; }
     public RelayCommand MoveLayerDownCommand { get; }
@@ -533,17 +535,22 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             if (SetField(ref _selectedEditLayer, value))
             {
                 OnPropertyChanged(nameof(HasSelectedEditLayer));
+                OnPropertyChanged(nameof(IsSelectedLayerLocked));
+                OnPropertyChanged(nameof(IsSelectedLayerEditable));
+                OnPropertyChanged(nameof(LockLayerButtonTooltip));
                 OnPropertyChanged(nameof(SelectedLayerChannelOption));
-                LoadSelectedLayerPngCommand.RaiseCanExecuteChanged();
-                MoveLayerUpCommand.RaiseCanExecuteChanged();
-                MoveLayerDownCommand.RaiseCanExecuteChanged();
-                RemoveLayerCommand.RaiseCanExecuteChanged();
+                RaiseLayerCommandStates();
                 RaisePreviewInvalidated();
             }
         }
     }
 
     public bool HasSelectedEditLayer => SelectedEditLayer is not null;
+    public bool IsSelectedLayerLocked => SelectedEditLayer?.IsLocked ?? false;
+    public bool IsSelectedLayerEditable => SelectedEditLayer is { IsLocked: false };
+    public string LockLayerButtonTooltip => IsSelectedLayerLocked
+        ? "Unlock Selected Layer"
+        : "Lock Selected Layer (Prevent Changes)";
 
     public OptionItem<MaskChannelMode>? SelectedLayerChannelOption
     {
@@ -906,7 +913,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     private void LoadPngIntoSelectedLayer()
     {
-        if (SelectedEditLayer is null)
+        if (SelectedEditLayer is null || SelectedEditLayer.IsLocked)
         {
             return;
         }
@@ -946,9 +953,32 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         RaisePreviewInvalidated();
     }
 
+    private void ToggleSelectedLayerLock()
+    {
+        if (SelectedEditLayer is null) return;
+        SelectedEditLayer.IsLocked = !SelectedEditLayer.IsLocked;
+        OnPropertyChanged(nameof(IsSelectedLayerLocked));
+        OnPropertyChanged(nameof(IsSelectedLayerEditable));
+        OnPropertyChanged(nameof(LockLayerButtonTooltip));
+        RaiseLayerCommandStates();
+    }
+
+    private void RaiseLayerCommandStates()
+    {
+        ToggleLayerLockCommand.RaiseCanExecuteChanged();
+        LoadSelectedLayerPngCommand.RaiseCanExecuteChanged();
+        MoveLayerUpCommand.RaiseCanExecuteChanged();
+        MoveLayerDownCommand.RaiseCanExecuteChanged();
+        RemoveLayerCommand.RaiseCanExecuteChanged();
+        SetDimGlobalCommand.RaiseCanExecuteChanged();
+        SetDimOverrideCommand.RaiseCanExecuteChanged();
+        SetFeatherGlobalCommand.RaiseCanExecuteChanged();
+        SetFeatherOverrideCommand.RaiseCanExecuteChanged();
+    }
+
     private void MoveSelectedLayerUp()
     {
-        if (_engine.WorkingEditProfile is null || SelectedEditLayer is null) return;
+        if (_engine.WorkingEditProfile is null || SelectedEditLayer is null || SelectedEditLayer.IsLocked) return;
         int idx = EditLayers.IndexOf(SelectedEditLayer);
         if (idx <= 0) return;
 
@@ -961,7 +991,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     private void MoveSelectedLayerDown()
     {
-        if (_engine.WorkingEditProfile is null || SelectedEditLayer is null) return;
+        if (_engine.WorkingEditProfile is null || SelectedEditLayer is null || SelectedEditLayer.IsLocked) return;
         int idx = EditLayers.IndexOf(SelectedEditLayer);
         if (idx < 0 || idx >= EditLayers.Count - 1) return;
 
@@ -974,7 +1004,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     private void RemoveSelectedLayer()
     {
-        if (_engine.WorkingEditProfile is null || SelectedEditLayer is null) return;
+        if (_engine.WorkingEditProfile is null || SelectedEditLayer is null || SelectedEditLayer.IsLocked) return;
         Guid removedId = SelectedEditLayer.Id;
         int idx = EditLayers.IndexOf(SelectedEditLayer);
         _engine.WorkingEditProfile.Layers.RemoveAll(l => l.Id == removedId);

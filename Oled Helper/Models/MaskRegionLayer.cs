@@ -11,6 +11,7 @@ public sealed class MaskRegionLayer
     public string Name { get; set; } = "Mask Layer";
     public string PngFilePath { get; set; } = string.Empty;
     public bool IsEnabled { get; set; } = true;
+    public bool IsLocked { get; set; }
 
     /// <summary>
     /// Horizontal pixel offset in the layer's authored reference monitor coordinate space.
@@ -86,6 +87,7 @@ public sealed class MaskRegionLayer
         Name = Name,
         PngFilePath = PngFilePath,
         IsEnabled = IsEnabled,
+        IsLocked = IsLocked,
         OffsetX = OffsetX,
         OffsetY = OffsetY,
         ReferenceMonitorWidth = ReferenceMonitorWidth,

@@ -292,6 +292,13 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
                 monPt.Y >= candidate.OffsetY && monPt.Y <= candidate.OffsetY + lh)
             {
                 _viewModel.SelectedEditLayer = candidate;
+                if (candidate.IsLocked)
+                {
+                    InvalidateVisual();
+                    e.Handled = true;
+                    return;
+                }
+
                 _draggingLayer = candidate;
                 _dragStartMouseMonitorPx = monPt;
                 _dragOrigOffsetX = candidate.OffsetX;

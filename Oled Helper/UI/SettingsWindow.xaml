@@ -672,6 +672,35 @@
                                 </StackPanel>
 
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Command="{Binding ToggleLayerLockCommand}"
+                                            ToolTip="{Binding LockLayerButtonTooltip}"
+                                            Padding="8,3"
+                                            Margin="0,0,4,0">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource DarkButton}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelectedLayerLocked}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="#CA8A04" />
+                                                        <Setter Property="Background" Value="#252014" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <TextBlock VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="🔓" />
+                                                    <Setter Property="Foreground" Value="#94A3B8" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelectedLayerLocked}" Value="True">
+                                                            <Setter Property="Text" Value="🔒" />
+                                                            <Setter Property="Foreground" Value="#FACC15" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Button>
                                     <Button Content="▲"
                                             ToolTip="Move Layer Up (Bring Forward on Top)"
                                             Command="{Binding MoveLayerUpCommand}"
@@ -710,6 +739,7 @@
                                             </Grid.ColumnDefinitions>
                                             <CheckBox Grid.Column="0"
                                                       IsChecked="{Binding IsEnabled}"
+                                                      IsEnabled="{Binding IsUnlocked}"
                                                       VerticalAlignment="Center"
                                                       Margin="0,0,8,0" />
                                             <TextBlock Grid.Column="1"
@@ -718,6 +748,12 @@
                                                        VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis" />
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,2,0">
+                                                <TextBlock Text="🔒"
+                                                           Foreground="#FACC15"
+                                                           FontSize="11"
+                                                           Margin="0,0,4,0"
+                                                           VerticalAlignment="Center"
+                                                           Visibility="{Binding IsLocked, Converter={StaticResource BoolToVis}}" />
                                                 <TextBlock Text="⚡"
                                                            Foreground="#FACC15"
                                                            FontSize="11.5"
@@ -739,7 +775,7 @@
                     <!-- Right: Selected Layer Inspector -->
                     <Border Grid.Column="2"
                             Style="{StaticResource CardBorder}"
-                            IsEnabled="{Binding HasSelectedEditLayer}">
+                            IsEnabled="{Binding IsSelectedLayerEditable}">
                         <StackPanel DataContext="{Binding SelectedEditLayer}">
                             <!-- Layer Name + Per-Layer PNG File Selector -->
                             <Grid Margin="0,0,0,6">
