@@ -59,7 +59,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
         TagBackgroundBrush.Freeze();
     }
 
-    private readonly Dictionary<string, BitmapSource> _proxyThumbnailCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (DateTime LastWriteUtc, BitmapSource Bitmap)> _proxyThumbnailCache = new(StringComparer.OrdinalIgnoreCase);
     private string? _loadedBackgroundPath;
     private DateTime _loadedBackgroundWriteUtc;
     private BitmapSource? _loadedBackgroundBitmap;
@@ -218,11 +218,16 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
                     }
                 }
 
-                // Occlude this layer's footprint (even if effDim == 0% cutout!) so lower layers never bleed through it.
-                var layerCoreGeom = new RectangleGeometry(coreRect);
-                occludedByUpperLayers = occludedByUpperLayers is null
-                    ? layerCoreGeom
-                    : new CombinedGeometry(GeometryCombineMode.Union, occludedByUpperLayers, layerCoreGeom);
+                // Only occlude localized sub-regions via bounding rect so full-screen transparent PNG canvases
+                // (e.g., 3840x2160 top/bottom bar masks) never clip out underlying layers through their transparent center.
+                bool isFullScreenCanvas = lw >= (int)(monW * 0.90) && lh >= (int)(monH * 0.90);
+                if (!isFullScreenCanvas)
+                {
+                    var layerCoreGeom = new RectangleGeometry(coreRect);
+                    occludedByUpperLayers = occludedByUpperLayers is null
+                        ? layerCoreGeom
+                        : new CombinedGeometry(GeometryCombineMode.Union, occludedByUpperLayers, layerCoreGeom);
+                }
 
                 LastRenderedLayerCount++;
             }
@@ -444,16 +449,18 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
         }
 
         string path = layer.PngFilePath;
-        if (_proxyThumbnailCache.TryGetValue(path, out BitmapSource? cached))
-        {
-            return (scaledW, scaledH, cached);
-        }
-
         try
         {
             if (!File.Exists(path))
             {
                 return (scaledW, scaledH, null);
+            }
+
+            DateTime lastWriteUtc = File.GetLastWriteTimeUtc(path);
+            if (_proxyThumbnailCache.TryGetValue(path, out (DateTime LastWriteUtc, BitmapSource Bitmap) cached) &&
+                cached.LastWriteUtc == lastWriteUtc)
+            {
+                return (scaledW, scaledH, cached.Bitmap);
             }
 
             byte[] bytes = File.ReadAllBytes(path);
@@ -469,7 +476,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
             bmp.EndInit();
             bmp.Freeze();
 
-            _proxyThumbnailCache[path] = bmp;
+            _proxyThumbnailCache[path] = (lastWriteUtc, bmp);
             return (scaledW, scaledH, bmp);
         }
         catch

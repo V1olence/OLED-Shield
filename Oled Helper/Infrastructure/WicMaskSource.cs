@@ -40,7 +40,7 @@ public sealed class WicMaskSource : IMaskSource
             throw new InvalidDataException($"Mask image '{fullPath}' has invalid dimensions ({width}x{height}).");
         }
 
-        bool hasAlpha = SupportsAlphaChannel(wicFactory, frame.PixelFormat);
+        bool hasAlpha = SupportsAlphaChannel(wicFactory, frame);
         return new MaskImageInfo(fullPath, width, height, hasAlpha);
     }
 
@@ -73,7 +73,7 @@ public sealed class WicMaskSource : IMaskSource
             throw new InvalidDataException($"Mask image '{fullPath}' has invalid dimensions ({width}x{height}).");
         }
 
-        bool hasAlpha = SupportsAlphaChannel(wicFactory, frame.PixelFormat);
+        bool hasAlpha = SupportsAlphaChannel(wicFactory, frame);
         imageInfo = new MaskImageInfo(fullPath, width, height, hasAlpha);
 
         using IWICFormatConverter converter = wicFactory.CreateFormatConverter();
@@ -95,8 +95,10 @@ public sealed class WicMaskSource : IMaskSource
         return d2dContext.CreateBitmapFromWicBitmap(converter, bitmapProps);
     }
 
-    private static bool SupportsAlphaChannel(IWICImagingFactory wicFactory, Guid formatGuid)
+    private static bool SupportsAlphaChannel(IWICImagingFactory wicFactory, IWICBitmapFrameDecode frame)
     {
+        Guid formatGuid = frame.PixelFormat;
+
         if (formatGuid == PixelFormat.Format32bppBGRA ||
             formatGuid == PixelFormat.Format32bppPBGRA ||
             formatGuid == PixelFormat.Format32bppRGBA ||
@@ -108,6 +110,27 @@ public sealed class WicMaskSource : IMaskSource
             formatGuid == PixelFormat.Format16bppBGRA5551)
         {
             return true;
+        }
+
+        // Check palettized/indexed PNGs (e.g., 1/2/4/8-bit PNGs saved with a tRNS transparency palette).
+        if (formatGuid == PixelFormat.Format1bppIndexed ||
+            formatGuid == PixelFormat.Format2bppIndexed ||
+            formatGuid == PixelFormat.Format4bppIndexed ||
+            formatGuid == PixelFormat.Format8bppIndexed)
+        {
+            try
+            {
+                using IWICPalette palette = wicFactory.CreatePalette();
+                frame.CopyPalette(palette);
+                if (palette.HasAlpha())
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+                // Ignore if frame has no palette.
+            }
         }
 
         try

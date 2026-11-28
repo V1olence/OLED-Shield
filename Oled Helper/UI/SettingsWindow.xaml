@@ -2,9 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="OLED Dynamic Screen Dimming Helper — Settings"
-        Width="780"
+        Width="980"
+        MinWidth="900"
         SizeToContent="Height"
-        ResizeMode="CanMinimize"
+        ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         Background="#0B0D10"
         Foreground="#E2E8F0"
@@ -399,49 +400,52 @@
                 <!-- Split Edit Workspace: Left = Layer List, Right = Selected Layer Inspector -->
                 <Grid Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="285" />
-                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="345" />
+                        <ColumnDefinition Width="14" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
                     <!-- Left: PNG Layers List -->
-                    <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="10,10">
+                    <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="12,10">
                         <StackPanel>
+                            <TextBlock Text="PNG Layers (Top = Front)"
+                                       FontWeight="SemiBold"
+                                       Foreground="#F8FAFC"
+                                       Margin="0,0,0,6" />
+
                             <Grid Margin="0,0,0,8">
-                                <TextBlock Text="PNG Layers (Top = Front)"
-                                           FontWeight="SemiBold"
-                                           Foreground="#F8FAFC"
-                                           VerticalAlignment="Center" />
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                     <Button Content="+ PNG"
                                             ToolTip="Add PNG Mask Layer(s)"
                                             Command="{Binding AddLayerFromFileCommand}"
                                             Style="{StaticResource DarkButton}"
-                                            Padding="7,3"
-                                            Margin="0,0,4,0" />
+                                            Padding="9,3"
+                                            Margin="0,0,5,0" />
                                     <Button Content="+ Sample"
                                             ToolTip="Generate Sample Taskbar PNG Layer"
                                             Command="{Binding GenerateSampleLayerCommand}"
                                             Style="{StaticResource DarkButton}"
-                                            Padding="7,3"
-                                            Margin="0,0,4,0" />
+                                            Padding="9,3" />
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                     <Button Content="▲"
                                             ToolTip="Move Layer Up (Bring Forward on Top)"
                                             Command="{Binding MoveLayerUpCommand}"
                                             Style="{StaticResource DarkButton}"
-                                            Padding="6,3"
-                                            Margin="0,0,3,0" />
+                                            Padding="8,3"
+                                            Margin="0,0,4,0" />
                                     <Button Content="▼"
                                             ToolTip="Move Layer Down (Send Behind)"
                                             Command="{Binding MoveLayerDownCommand}"
                                             Style="{StaticResource DarkButton}"
-                                            Padding="6,3"
-                                            Margin="0,0,3,0" />
+                                            Padding="8,3"
+                                            Margin="0,0,4,0" />
                                     <Button Content="✕"
                                             ToolTip="Remove Selected Layer"
                                             Command="{Binding RemoveLayerCommand}"
                                             Style="{StaticResource DarkButton}"
-                                            Padding="6,3" />
+                                            Padding="8,3" />
                                 </StackPanel>
                             </Grid>
 
@@ -451,10 +455,11 @@
                                      Background="#0B0E14"
                                      BorderBrush="#232B38"
                                      BorderThickness="1"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      HorizontalContentAlignment="Stretch">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="2,3">
+                                        <Grid Margin="3,3">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
@@ -463,7 +468,7 @@
                                             <CheckBox Grid.Column="0"
                                                       IsChecked="{Binding IsEnabled}"
                                                       VerticalAlignment="Center"
-                                                      Margin="0,0,7,0" />
+                                                      Margin="0,0,8,0" />
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding Name}"
                                                        Foreground="#E2E8F0"
@@ -475,7 +480,7 @@
                                                        FontFamily="Consolas"
                                                        FontSize="11.5"
                                                        VerticalAlignment="Center"
-                                                       Margin="6,0,0,0" />
+                                                       Margin="8,0,2,0" />
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -506,26 +511,30 @@
                             </Grid>
 
                             <Grid Margin="0,0,0,10">
-                                <TextBlock Text="{Binding PngFileNameDisplay}"
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="{Binding PngFileNameDisplay}"
                                            Style="{StaticResource SubLabel}"
                                            FontFamily="Consolas"
-                                           HorizontalAlignment="Left"
                                            TextTrimming="CharacterEllipsis"
-                                           MaxWidth="260" />
-                                <TextBlock Text="{Binding ImageDimensionsDisplay}"
+                                           Margin="0,0,12,0" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding ImageDimensionsDisplay}"
                                            Style="{StaticResource SubLabel}"
-                                           FontFamily="Consolas"
-                                           HorizontalAlignment="Right" />
+                                           FontFamily="Consolas" />
                             </Grid>
 
                             <!-- Exact X / Y Coordinates + Channel Mode -->
                             <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="78" />
+                                    <ColumnDefinition Width="82" />
                                     <ColumnDefinition Width="12" />
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="78" />
+                                    <ColumnDefinition Width="82" />
                                     <ColumnDefinition Width="14" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
@@ -550,32 +559,36 @@
                             </Grid>
 
                             <!-- Per-Region Dimming Priority Override -->
-                            <Border Background="#0B0E14" BorderBrush="#222B38" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <Border Background="#0B0E14" BorderBrush="#222B38" BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,0,0,8">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,6">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
                                             <TextBlock Text="Region Dimming" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,8,0" />
-                                            <TextBlock Text="{Binding DimmingPriorityStatusText}" FontSize="11" Foreground="#38BDF8" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding DimmingPriorityStatusText}" FontSize="11.5" Foreground="#38BDF8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
                                             <Button Content="Inherit Global"
                                                     Command="{Binding DataContext.SetDimGlobalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     Style="{StaticResource DarkButton}"
-                                                    Padding="8,2"
-                                                    FontSize="11"
-                                                    Margin="0,0,4,0" />
+                                                    Padding="9,3"
+                                                    FontSize="11.5"
+                                                    Margin="0,0,5,0" />
                                             <Button Content="⚡ Override"
                                                     Command="{Binding DataContext.SetDimOverrideCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     Style="{StaticResource DarkButton}"
-                                                    Padding="8,2"
-                                                    FontSize="11" />
+                                                    Padding="9,3"
+                                                    FontSize="11.5" />
                                         </StackPanel>
                                     </Grid>
 
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="46" />
+                                            <ColumnDefinition Width="50" />
                                         </Grid.ColumnDefinitions>
                                         <Slider Grid.Column="0"
                                                 Minimum="0"
@@ -592,32 +605,36 @@
                             </Border>
 
                             <!-- Per-Region Outward Edge Feathering Priority Override -->
-                            <Border Background="#0B0E14" BorderBrush="#222B38" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                            <Border Background="#0B0E14" BorderBrush="#222B38" BorderThickness="1" CornerRadius="6" Padding="12,9">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,6">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
                                             <TextBlock Text="Outward Edge Feathering" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,8,0" />
-                                            <TextBlock Text="{Binding FeatherPriorityStatusText}" FontSize="11" Foreground="#38BDF8" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding FeatherPriorityStatusText}" FontSize="11.5" Foreground="#38BDF8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
                                             <Button Content="Inherit Global"
                                                     Command="{Binding DataContext.SetFeatherGlobalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     Style="{StaticResource DarkButton}"
-                                                    Padding="8,2"
-                                                    FontSize="11"
-                                                    Margin="0,0,4,0" />
+                                                    Padding="9,3"
+                                                    FontSize="11.5"
+                                                    Margin="0,0,5,0" />
                                             <Button Content="⚡ Override"
                                                     Command="{Binding DataContext.SetFeatherOverrideCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     Style="{StaticResource DarkButton}"
-                                                    Padding="8,2"
-                                                    FontSize="11" />
+                                                    Padding="9,3"
+                                                    FontSize="11.5" />
                                         </StackPanel>
                                     </Grid>
 
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="16" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
 
@@ -660,16 +677,20 @@
 
             <!-- Footer -->
             <Grid>
-                <TextBlock Text="{Binding EngineStatusText}"
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           Text="{Binding EngineStatusText}"
                            Style="{StaticResource SubLabel}"
                            VerticalAlignment="Center"
-                           HorizontalAlignment="Left"
                            TextTrimming="CharacterEllipsis"
-                           MaxWidth="590" />
-                <Button Content="Close to Tray"
+                           Margin="0,0,14,0" />
+                <Button Grid.Column="1"
+                        Content="Close to Tray"
                         Click="CloseToTray_Click"
-                        Style="{StaticResource DarkButton}"
-                        HorizontalAlignment="Right" />
+                        Style="{StaticResource DarkButton}" />
             </Grid>
         </StackPanel>
     </Border>

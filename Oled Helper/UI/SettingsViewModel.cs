@@ -597,7 +597,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         (int w, int h) = TryInspectDimensions(dialog.FileName);
         SelectedEditLayer.ImageWidth = w;
         SelectedEditLayer.ImageHeight = h;
-        SelectedEditLayer.PngFilePath = dialog.FileName;
+        SelectedEditLayer.ForceReloadPng(dialog.FileName);
         SelectedEditLayer.RefreshMonitorScaleBindings();
         RaisePreviewInvalidated();
     }

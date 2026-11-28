@@ -358,6 +358,57 @@ public static class Program
             }
             Console.WriteLine($"[PASS] Non-Blending Superimposed Layers (GPU Readback): Bottom={aBot:F2}, Overlap(35% over 80%)={aTop:F2}, Overlap(0% over 80%)={aCutout:F2}.");
 
+            // 6. Verify Opaque Alpha=255 Black-on-White mask (GPU Histogram Auto -> LuminanceBlackDims) + Feathered Alpha=255 mask
+            string opaqueBlackOnWhitePng = Path.Combine(tempRoot, "opaque_alpha255_black_bars.png");
+            SampleMaskGenerator.GenerateGrayscaleLuminanceSamplePng(opaqueBlackOnWhitePng, 320, 180);
+            // Generate a white-background black-bar opaque 32bpp BGRA image (Alpha=255 everywhere)
+            var opaqueVisual = new System.Windows.Media.DrawingVisual();
+            using (System.Windows.Media.DrawingContext dc = opaqueVisual.RenderOpen())
+            {
+                dc.DrawRectangle(System.Windows.Media.Brushes.White, null, new System.Windows.Rect(0, 0, 320, 180));
+                dc.DrawRectangle(System.Windows.Media.Brushes.Black, null, new System.Windows.Rect(0, 0, 320, 24));
+                dc.DrawRectangle(System.Windows.Media.Brushes.Black, null, new System.Windows.Rect(0, 156, 320, 24));
+            }
+            var opaqueRtb = new System.Windows.Media.Imaging.RenderTargetBitmap(320, 180, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            opaqueRtb.Render(opaqueVisual);
+            var opaqueEncoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            opaqueEncoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(opaqueRtb));
+            using (var fs = new FileStream(opaqueBlackOnWhitePng, FileMode.Create, FileAccess.Write))
+            {
+                opaqueEncoder.Save(fs);
+            }
+
+            var opaqueProfile = new DimmingProfile
+            {
+                Name = "Opaque Alpha 255 Test",
+                GlobalDimmingStrength = 0.75,
+                GlobalFeatherSizePx = 36,
+                GlobalFeatherStrength = 0.60,
+                Layers =
+                [
+                    new MaskRegionLayer
+                    {
+                        Name = "Opaque Black Bars on White",
+                        PngFilePath = opaqueBlackOnWhitePng,
+                        IsEnabled = true,
+                        OffsetX = 0,
+                        OffsetY = 0,
+                        ReferenceMonitorWidth = 320,
+                        ReferenceMonitorHeight = 180,
+                        ChannelMode = MaskChannelMode.Auto
+                    }
+                ]
+            };
+            renderer.Resize(320, 180);
+            renderer.BakeProfileAndUnloadLayers(opaqueProfile, maskSource);
+            (_, _, _, float aOpaqueBar) = renderer.ReadBakedPixelForSelfTest(160, 8);
+            (_, _, _, float aOpaqueCenter) = renderer.ReadBakedPixelForSelfTest(160, 90);
+            if (MathF.Abs(aOpaqueBar - 0.75f) > 0.03f || aOpaqueCenter > 0.02f)
+            {
+                throw new InvalidOperationException($"Opaque Alpha=255 Black-on-White Auto detection failed: BarA={aOpaqueBar:F3} (expected 0.750), CenterA={aOpaqueCenter:F3} (expected 0.000).");
+            }
+            Console.WriteLine($"[PASS] Opaque Alpha=255 GPU Histogram Auto-Detection (Feathered 36px): TopBarA={aOpaqueBar:F2}, UntouchedCenterA={aOpaqueCenter:F2}.");
+
             settingsWin.Close();
             Console.WriteLine($"[PASS] Full Two-State Pipeline Verified (scRGB Active = {engine.IsHdrColorSpaceActive}).");
 

@@ -39,6 +39,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         public required string FullPath { get; init; }
         public required DateTime LastWriteUtc { get; init; }
         public required MaskImageInfo ImageInfo { get; init; }
+        public required MaskChannelMode AutoResolvedChannelMode { get; init; }
         public required ID2D1Bitmap1 Bitmap { get; init; }
 
         public void Dispose() => Bitmap.Dispose();
@@ -159,6 +160,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         try
         {
             EnsureBakedTargetAllocated();
+            PreloadLayerBitmapsAndAnalyze(enabledLayers, maskSource, warnings);
 
             _d2dContext.Target = _bakedOverlayBitmap;
             _d2dContext.BeginDraw();
@@ -210,6 +212,11 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         List<MaskRegionLayer> enabledLayers = workingProfile.Layers
             .Where(l => l.IsEnabled && !string.IsNullOrWhiteSpace(l.PngFilePath))
             .ToList();
+
+        if (enabledLayers.Count > 0)
+        {
+            PreloadLayerBitmapsAndAnalyze(enabledLayers, maskSource, warnings);
+        }
 
         _d2dContext.Target = _swapChainTargetBitmap;
         _d2dContext.BeginDraw();
@@ -354,7 +361,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
             layer.CachedImageHeight = gpuLayer.ImageInfo.Height;
 
             MaskChannelMode resolvedChannelMode = layer.ChannelMode == MaskChannelMode.Auto
-                ? (gpuLayer.ImageInfo.HasAlphaChannel ? MaskChannelMode.AlphaChannel : MaskChannelMode.LuminanceWhiteDims)
+                ? gpuLayer.AutoResolvedChannelMode
                 : layer.ChannelMode;
 
             (float scaleX, float scaleY, float uniformScale) = layer.ComputeScaleForMonitor(_width, _height);
@@ -562,10 +569,12 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
                 break;
 
             case MaskChannelMode.LuminanceBlackDims:
+                // Using M44 instead of M54 ensures transparent pixels (A=0) stay untouched (0.0),
+                // while opaque black (0,0,0,1) -> gain and opaque white (1,1,1,1) -> 0.0.
                 m.M14 = -0.2126f * g;
                 m.M24 = -0.7152f * g;
                 m.M34 = -0.0722f * g;
-                m.M54 = 1.0f * g;
+                m.M44 = 1.0f * g;
                 break;
 
             default: // AlphaChannel
@@ -576,10 +585,22 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         return m;
     }
 
+    private void PreloadLayerBitmapsAndAnalyze(
+        IReadOnlyList<MaskRegionLayer> enabledLayers,
+        IMaskSource maskSource,
+        List<string> warnings)
+    {
+        foreach (MaskRegionLayer layer in enabledLayers)
+        {
+            _ = GetOrLoadEditLayerBitmap(layer, maskSource, warnings, allowGpuHistogram: true);
+        }
+    }
+
     private CachedGpuLayerBitmap? GetOrLoadEditLayerBitmap(
         MaskRegionLayer layer,
         IMaskSource maskSource,
-        List<string> warnings)
+        List<string> warnings,
+        bool allowGpuHistogram = false)
     {
         if (_d2dContext is null)
         {
@@ -610,11 +631,16 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
             }
 
             ID2D1Bitmap1 gpuBitmap = maskSource.LoadGpuBitmap(_d2dContext, fullPath, out MaskImageInfo info);
+            MaskChannelMode autoMode = allowGpuHistogram
+                ? DetectAutoChannelModeOnGpu(gpuBitmap, info.HasAlphaChannel)
+                : (info.HasAlphaChannel ? MaskChannelMode.AlphaChannel : MaskChannelMode.LuminanceWhiteDims);
+
             var created = new CachedGpuLayerBitmap
             {
                 FullPath = fullPath,
                 LastWriteUtc = lastWriteUtc,
                 ImageInfo = info,
+                AutoResolvedChannelMode = autoMode,
                 Bitmap = gpuBitmap
             };
             _editLayerCache[layer.Id] = created;
@@ -624,6 +650,131 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         {
             warnings.Add($"Layer '{layer.Name}': {ex.Message}");
             return null;
+        }
+    }
+
+    /// <summary>
+    /// 100% GPU-accelerated Direct2D Histogram analysis (zero CPU pixel iteration):
+    /// 1) Detects whether the image genuinely contains transparent pixels (alpha &lt; 255), handling both 32bpp RGBA
+    ///    and palettized/indexed PNGs with tRNS chunks while catching opaque RGBA PNGs where every pixel has Alpha=255.
+    /// 2) For opaque Alpha=255 masks, checks mean luminance to distinguish black-on-white (Black=Dim) vs white-on-black (White=Dim).
+    /// </summary>
+    private unsafe MaskChannelMode DetectAutoChannelModeOnGpu(ID2D1Bitmap1 gpuBitmap, bool headerSupportsAlpha)
+    {
+        if (_d2dContext is null)
+        {
+            return headerSupportsAlpha ? MaskChannelMode.AlphaChannel : MaskChannelMode.LuminanceWhiteDims;
+        }
+
+        const int bins = 16;
+        try
+        {
+            using ID2D1Bitmap1 scratch1x1 = _d2dContext.CreateBitmap(
+                new SizeI(1, 1),
+                nint.Zero,
+                0,
+                new BitmapProperties1(
+                    new Vortice.DCommon.PixelFormat(Format.R16G16B16A16_Float, Vortice.DCommon.AlphaMode.Premultiplied),
+                    96f,
+                    96f,
+                    BitmapOptions.Target));
+
+            // Pass 1: Alpha channel histogram on GPU
+            float* alphaHist = stackalloc float[bins];
+            using (ID2D1Effect histAlpha = CreateEffect(EffectGuids.Histogram))
+            {
+                histAlpha.SetInput(0, gpuBitmap, true);
+                SetEffectProp(histAlpha, (uint)HistogramProperties.NumBins, (uint)bins);
+                SetEffectProp(histAlpha, (uint)HistogramProperties.ChannelSelect, (uint)ChannelSelector.A);
+
+                _d2dContext.Target = scratch1x1;
+                _d2dContext.BeginDraw();
+                using (ID2D1Image histOut = histAlpha.Output)
+                {
+                    _d2dContext.DrawImage(histOut);
+                }
+                _d2dContext.EndDraw().CheckError();
+
+                histAlpha.GetValue((uint)HistogramProperties.HistogramOutput, PropertyType.Blob, alphaHist, (uint)(bins * sizeof(float)));
+            }
+
+            float opaqueFraction = alphaHist[bins - 1];
+            float totalWeight = 0f;
+            for (int i = 0; i < bins; i++)
+            {
+                totalWeight += alphaHist[i];
+            }
+
+            // If there is meaningful transparency (not 100% Alpha=255), use AlphaChannel directly.
+            if (totalWeight > 0.001f && (opaqueFraction / totalWeight) < 0.999f)
+            {
+                return MaskChannelMode.AlphaChannel;
+            }
+
+            // Pass 2: Image is opaque (Alpha=255 everywhere). Measure GPU luminance distribution:
+            // White background with black bars (meanLum > 0.5) -> LuminanceBlackDims; dark background -> LuminanceWhiteDims.
+            float* lumHist = stackalloc float[bins];
+            using (ID2D1Effect lumEffect = CreateEffect(EffectGuids.LuminanceToAlpha))
+            using (ID2D1Effect histLum = CreateEffect(EffectGuids.Histogram))
+            {
+                lumEffect.SetInput(0, gpuBitmap, true);
+                histLum.SetInputEffect(0, lumEffect);
+                SetEffectProp(histLum, (uint)HistogramProperties.NumBins, (uint)bins);
+                SetEffectProp(histLum, (uint)HistogramProperties.ChannelSelect, (uint)ChannelSelector.A);
+
+                _d2dContext.Target = scratch1x1;
+                _d2dContext.BeginDraw();
+                using (ID2D1Image histOut = histLum.Output)
+                {
+                    _d2dContext.DrawImage(histOut);
+                }
+                _d2dContext.EndDraw().CheckError();
+
+                histLum.GetValue((uint)HistogramProperties.HistogramOutput, PropertyType.Blob, lumHist, (uint)(bins * sizeof(float)));
+            }
+
+            int minNonEmptyBin = -1;
+            int maxNonEmptyBin = -1;
+            float weightedSum = 0f;
+            float lumTotal = 0f;
+            for (int i = 0; i < bins; i++)
+            {
+                float binVal = lumHist[i];
+                if (binVal > 0.002f)
+                {
+                    if (minNonEmptyBin < 0) minNonEmptyBin = i;
+                    maxNonEmptyBin = i;
+                }
+                float binCenter = (i + 0.5f) / bins;
+                weightedSum += binVal * binCenter;
+                lumTotal += binVal;
+            }
+
+            // If an opaque Alpha=255 image is a uniform solid color (e.g. a solid #000000 bar PNG),
+            // there is no luminance contrast — use AlphaChannel so the entire layer rectangle dims.
+            bool hasLuminanceContrast = minNonEmptyBin >= 0 && (maxNonEmptyBin - minNonEmptyBin) >= 2;
+            if (!hasLuminanceContrast)
+            {
+                return MaskChannelMode.AlphaChannel;
+            }
+
+            if (lumTotal > 0.001f)
+            {
+                float meanLuminance = weightedSum / lumTotal;
+                return meanLuminance > 0.5f
+                    ? MaskChannelMode.LuminanceBlackDims
+                    : MaskChannelMode.LuminanceWhiteDims;
+            }
+
+            return headerSupportsAlpha ? MaskChannelMode.AlphaChannel : MaskChannelMode.LuminanceWhiteDims;
+        }
+        catch
+        {
+            return headerSupportsAlpha ? MaskChannelMode.AlphaChannel : MaskChannelMode.LuminanceWhiteDims;
+        }
+        finally
+        {
+            _d2dContext.Target = _swapChainTargetBitmap;
         }
     }
 

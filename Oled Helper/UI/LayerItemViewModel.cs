@@ -64,6 +64,14 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         }
     }
 
+    public void ForceReloadPng(string filePath)
+    {
+        _model.PngFilePath = filePath;
+        OnPropertyChanged(nameof(PngFilePath));
+        OnPropertyChanged(nameof(PngFileNameDisplay));
+        _onModified();
+    }
+
     public string PngFileNameDisplay =>
         string.IsNullOrWhiteSpace(_model.PngFilePath) ? "(No PNG loaded)" : Path.GetFileName(_model.PngFilePath);
 
