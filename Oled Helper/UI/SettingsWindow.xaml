@@ -435,59 +435,6 @@
                     </Grid>
                 </Border>
 
-                <!-- Baked Runtime VRAM Status Banner -->
-                <Border Visibility="{Binding IsBakedMode, Converter={StaticResource BoolToVis}}"
-                        Background="#0D1917"
-                        BorderBrush="#1E4D3B"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="14,10"
-                        Margin="0,0,0,10">
-                    <StackPanel>
-                        <TextBlock Text="{Binding RuntimeMemoryBannerTitle}"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="#10B981" />
-                        <TextBlock Text="{Binding RuntimeMemoryBannerSubtitle}"
-                                   FontSize="11.5"
-                                   Foreground="#94A3B8"
-                                   Margin="0,2,0,0"
-                                   TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Global Baseline Read-Only Snapshot -->
-                <Grid Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="12,9">
-                        <StackPanel>
-                            <TextBlock Text="Global Dimming Baseline" Style="{StaticResource SubLabel}" />
-                            <TextBlock Text="{Binding GlobalDimmingSummaryText}" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </Border>
-
-                    <Border Grid.Column="2" Style="{StaticResource CardBorder}" Padding="12,9">
-                        <StackPanel>
-                            <TextBlock Text="Default Outward Feather Size" Style="{StaticResource SubLabel}" />
-                            <TextBlock Text="{Binding GlobalFeatherSizeSummaryText}" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </Border>
-
-                    <Border Grid.Column="4" Style="{StaticResource CardBorder}" Padding="12,9">
-                        <StackPanel>
-                            <TextBlock Text="Default Feather Strength" Style="{StaticResource SubLabel}" />
-                            <TextBlock Text="{Binding GlobalFeatherStrengthSummaryText}" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </Border>
-                </Grid>
-
                 <!-- Read-Only Saved Layer Manifest -->
                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
                     <StackPanel>
