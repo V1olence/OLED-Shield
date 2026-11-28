@@ -118,12 +118,56 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <CheckBox Grid.Column="0"
-                                      Content="Overlay Active"
-                                      IsChecked="{Binding IsOverlayEnabled}"
-                                      Foreground="#F8FAFC"
-                                      FontWeight="SemiBold"
-                                      VerticalAlignment="Center" />
+                            <ToggleButton Grid.Column="0"
+                                          IsChecked="{Binding IsOverlayEnabled, Mode=TwoWay}"
+                                          Cursor="Hand"
+                                          VerticalAlignment="Center">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Bd"
+                                                Background="#27303F"
+                                                BorderBrush="#475569"
+                                                BorderThickness="1"
+                                                CornerRadius="5"
+                                                Padding="12,5">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock x:Name="Dot"
+                                                           Text="●"
+                                                           Foreground="#94A3B8"
+                                                           FontSize="10"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,7,0" />
+                                                <TextBlock x:Name="Label"
+                                                           Text="Overlay Active"
+                                                           Foreground="#CBD5E1"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#334155" />
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#059669" />
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#34D399" />
+                                                <Setter TargetName="Dot" Property="Foreground" Value="#D1FAE5" />
+                                                <Setter TargetName="Label" Property="Foreground" Value="#FFFFFF" />
+                                            </Trigger>
+                                            <MultiTrigger>
+                                                <MultiTrigger.Conditions>
+                                                    <Condition Property="IsChecked" Value="True" />
+                                                    <Condition Property="IsMouseOver" Value="True" />
+                                                </MultiTrigger.Conditions>
+                                                <Setter TargetName="Bd" Property="Background" Value="#10B981" />
+                                            </MultiTrigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
 
                             <Border Grid.Column="2"
                                     Background="#0B0E14"
