@@ -11,7 +11,8 @@
         WindowStartupLocation="CenterScreen"
         Background="#0B0D10"
         Foreground="#E2E8F0"
-        FontFamily="Segoe UI">
+        FontFamily="Segoe UI"
+        PreviewKeyDown="Window_PreviewKeyDown">
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
@@ -884,6 +885,8 @@
                                                     <TextBox Grid.Column="3"
                                                              Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                              IsEnabled="{Binding IsUnlocked}"
+                                                             GotKeyboardFocus="LayerNameTextBox_GotKeyboardFocus"
+                                                             LostKeyboardFocus="LayerNameTextBox_LostKeyboardFocus"
                                                              KeyDown="NumericTextBox_KeyDown">
                                                         <TextBox.Style>
                                                             <Style TargetType="TextBox" BasedOn="{StaticResource LayerNameTextBox}">
@@ -1294,11 +1297,13 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Top Bar above Preview (Right-aligned Load background / Clear background) -->
+            <!-- Top Bar above Preview (Undo/Redo + Right-aligned Load background / Clear background) -->
             <Grid Grid.Row="0" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
@@ -1326,13 +1331,29 @@
                 </StackPanel>
 
                 <Button Grid.Column="2"
+                        Content="↩"
+                        Command="{Binding UndoEditCommand}"
+                        ToolTip="{Binding UndoButtonTooltip}"
+                        Style="{StaticResource DarkButton}"
+                        Padding="9,4"
+                        Margin="0,0,4,0" />
+
+                <Button Grid.Column="3"
+                        Content="↪"
+                        Command="{Binding RedoEditCommand}"
+                        ToolTip="{Binding RedoButtonTooltip}"
+                        Style="{StaticResource DarkButton}"
+                        Padding="9,4"
+                        Margin="0,0,10,0" />
+
+                <Button Grid.Column="4"
                         Content="Load background"
                         Command="{Binding LoadPreviewBackgroundCommand}"
                         Style="{StaticResource DarkButton}"
                         Padding="12,4"
                         Margin="0,0,8,0" />
 
-                <Button Grid.Column="3"
+                <Button Grid.Column="5"
                         Content="Clear background"
                         Command="{Binding ClearPreviewBackgroundCommand}"
                         Style="{StaticResource SubtleButton}"

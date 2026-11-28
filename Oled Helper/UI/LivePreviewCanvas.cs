@@ -389,6 +389,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
             return;
         }
 
+        _viewModel.BeginUndoBatch();
         _draggingLayer = selected;
         _dragStartMouseMonitorPx = monPt;
         _dragOrigOffsetX = selected.OffsetX;
@@ -633,11 +634,16 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
     {
         if (_draggingLayer is not null || _isPanning)
         {
+            bool wasDraggingLayer = _draggingLayer is not null;
             _draggingLayer = null;
             _isPanning = false;
             if (IsMouseCaptured)
             {
                 ReleaseMouseCapture();
+            }
+            if (wasDraggingLayer)
+            {
+                _viewModel?.EndUndoBatch();
             }
             Cursor = _viewModel is { IsEditMode: true } ? Cursors.Hand : Cursors.Arrow;
             InvalidateVisual();

@@ -424,6 +424,45 @@ public static class Program
                 throw new InvalidOperationException("MoveEditLayer failed to reorder EditLayers and WorkingEditProfile.Layers in sync.");
             }
 
+            // Verify Undo (Ctrl+Z) & Redo (Ctrl+Y) including restoring a deleted layer and 20-step history cap
+            LayerItemViewModel layerToDelete = vm.EditLayers[0];
+            Guid deletedLayerId = layerToDelete.Id;
+            int countBeforeDelete = vm.EditLayers.Count;
+            vm.RemoveLayer(layerToDelete);
+            if (vm.EditLayers.Count != countBeforeDelete - 1 || vm.EditLayers.Any(l => l.Id == deletedLayerId))
+            {
+                throw new InvalidOperationException("RemoveLayer failed to remove the target layer.");
+            }
+            vm.UndoEdit();
+            if (vm.EditLayers.Count != countBeforeDelete || vm.EditLayers[0].Id != deletedLayerId)
+            {
+                throw new InvalidOperationException("UndoEdit failed to restore the deleted layer at its original index.");
+            }
+            vm.RedoEdit();
+            if (vm.EditLayers.Count != countBeforeDelete - 1 || vm.EditLayers.Any(l => l.Id == deletedLayerId))
+            {
+                throw new InvalidOperationException("RedoEdit failed to re-apply layer deletion.");
+            }
+            vm.UndoEdit();
+
+            for (int step = 1; step <= 25; step++)
+            {
+                vm.EditGlobalDimmingPercent = 10 + step;
+            }
+            if (vm.UndoHistoryCount != 20)
+            {
+                throw new InvalidOperationException($"Expected UndoHistoryCount capped at 20, got {vm.UndoHistoryCount}.");
+            }
+            for (int step = 0; step < 20; step++)
+            {
+                vm.UndoEdit();
+            }
+            if (vm.UndoHistoryCount != 0 || vm.RedoHistoryCount != 20)
+            {
+                throw new InvalidOperationException($"Expected 0 undo / 20 redo after 20 undos, got {vm.UndoHistoryCount} / {vm.RedoHistoryCount}.");
+            }
+            Console.WriteLine("[PASS] Preview Undo/Redo (Ctrl+Z / Ctrl+Y): Deleted layer restoration and 20-step history cap verified.");
+
             LivePreviewCanvas capturedCanvasRef = previewWin.Canvas;
             settingsWin.CloseLivePreviewWindow();
             if (capturedCanvasRef.HasLoadedBackgroundInMemory || engine.IsEditMode || engine.LoadedEditLayerBitmapCount != 0)

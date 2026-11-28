@@ -20,6 +20,8 @@ public partial class LivePreviewWindow : Window
     private LayerItemViewModel? _reorderCandidateLayer;
     private Point _reorderStartPoint;
     private bool _isReorderingLayer;
+    private bool _isSliderUndoBatchOpen;
+    private bool _isNameEditUndoBatchOpen;
 
     public LivePreviewWindow(SettingsViewModel viewModel)
     {
@@ -27,6 +29,9 @@ public partial class LivePreviewWindow : Window
         _viewModel = viewModel;
         DataContext = _viewModel;
         InitializeComponent();
+
+        AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler(OnAnyThumbDragStarted));
+        AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(OnAnyThumbDragCompleted));
 
         PreviewSurface.AttachViewModel(_viewModel);
         PreviewSurface.ViewportChanged += OnPreviewViewportChanged;
@@ -104,6 +109,82 @@ public partial class LivePreviewWindow : Window
         PreviewSurface.SetScrollOffset(scrollOffsetX: e.NewValue, scrollOffsetY: null);
     }
 
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && Keyboard.FocusedElement is not TextBoxBase)
+        {
+            if (e.Key == Key.Z)
+            {
+                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+                {
+                    if (_viewModel.CanRedoEdit) _viewModel.RedoEdit();
+                }
+                else
+                {
+                    if (_viewModel.CanUndoEdit) _viewModel.UndoEdit();
+                }
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Y)
+            {
+                if (_viewModel.CanRedoEdit) _viewModel.RedoEdit();
+                e.Handled = true;
+                return;
+            }
+        }
+    }
+
+    private void OnAnyThumbDragStarted(object sender, DragStartedEventArgs e)
+    {
+        if (!_isSliderUndoBatchOpen && IsInsideSlider(e.OriginalSource as DependencyObject))
+        {
+            _isSliderUndoBatchOpen = true;
+            _viewModel.BeginUndoBatch();
+        }
+    }
+
+    private void OnAnyThumbDragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        if (_isSliderUndoBatchOpen)
+        {
+            _isSliderUndoBatchOpen = false;
+            _viewModel.EndUndoBatch();
+        }
+    }
+
+    private void LayerNameTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (!_isNameEditUndoBatchOpen)
+        {
+            _isNameEditUndoBatchOpen = true;
+            _viewModel.BeginUndoBatch();
+        }
+    }
+
+    private void LayerNameTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_isNameEditUndoBatchOpen)
+        {
+            _isNameEditUndoBatchOpen = false;
+            _viewModel.EndUndoBatch();
+        }
+    }
+
+    private static bool IsInsideSlider(DependencyObject? source)
+    {
+        DependencyObject? curr = source;
+        while (curr is not null)
+        {
+            if (curr is Slider) return true;
+            curr = curr is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(curr)
+                : LogicalTreeHelper.GetParent(curr);
+        }
+        return false;
+    }
+
     private void NumericTextBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && sender is TextBox tb)
@@ -164,6 +245,7 @@ public partial class LivePreviewWindow : Window
             }
 
             _isReorderingLayer = true;
+            _viewModel.BeginUndoBatch();
             LayersScrollViewer.CaptureMouse();
             Mouse.OverrideCursor = Cursors.SizeNS;
         }
@@ -243,6 +325,7 @@ public partial class LivePreviewWindow : Window
             {
                 LayersScrollViewer.ReleaseMouseCapture();
             }
+            _viewModel.EndUndoBatch();
         }
     }
 

@@ -26,10 +26,20 @@ public sealed record MonitorChoice(string DeviceName, string Label, MonitorDescr
 /// </summary>
 public sealed class SettingsViewModel : INotifyPropertyChanged
 {
+    private sealed record EditUndoSnapshot(DimmingProfile Profile, Guid? SelectedLayerId);
+
+    private const int MaxUndoHistory = 20;
+
     private readonly OverlayEngine _engine;
     private readonly IDisplayMonitorService _monitorService;
     private readonly IMaskSource _maskSource;
     private readonly IConfigStore _configStore;
+
+    private readonly List<EditUndoSnapshot> _undoStack = [];
+    private readonly List<EditUndoSnapshot> _redoStack = [];
+    private EditUndoSnapshot? _lastCommittedSnapshot;
+    private int _undoBatchDepth;
+    private bool _isRestoringUndo;
 
     private string _selectedProfileName = FolderProfileRepository.DefaultProfileName;
     private MonitorChoice? _selectedMonitor;
@@ -84,6 +94,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         StepGlobalFeatherStrengthDownCommand = new RelayCommand(() => EditGlobalFeatherStrengthPercent -= 1);
 
         AddLayerFromFileCommand = new RelayCommand(AddLayerFromPngDialog);
+        UndoEditCommand = new RelayCommand(UndoEdit, () => CanUndoEdit);
+        RedoEditCommand = new RelayCommand(RedoEdit, () => CanRedoEdit);
 
         RefreshMonitorsCommand = new RelayCommand(RefreshMonitors);
         BeginCaptureHotkeyCommand = new RelayCommand(() => IsCapturingHotkey = !IsCapturingHotkey);
@@ -133,6 +145,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public RelayCommand StepGlobalFeatherStrengthDownCommand { get; }
 
     public RelayCommand AddLayerFromFileCommand { get; }
+    public RelayCommand UndoEditCommand { get; }
+    public RelayCommand RedoEditCommand { get; }
+
+    public bool CanUndoEdit => IsEditMode && _undoStack.Count > 0;
+    public bool CanRedoEdit => IsEditMode && _redoStack.Count > 0;
+    public int UndoHistoryCount => _undoStack.Count;
+    public int RedoHistoryCount => _redoStack.Count;
+    public string UndoButtonTooltip => CanUndoEdit ? $"Undo (Ctrl+Z) — {_undoStack.Count}/{MaxUndoHistory}" : "Undo (Ctrl+Z)";
+    public string RedoButtonTooltip => CanRedoEdit ? $"Redo (Ctrl+Y) — {_redoStack.Count}/{MaxUndoHistory}" : "Redo (Ctrl+Y)";
 
     public RelayCommand RefreshMonitorsCommand { get; }
     public RelayCommand BeginCaptureHotkeyCommand { get; }
@@ -711,6 +732,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         {
             _engine.EnterEditMode();
             RebuildLayerCollections();
+            ResetUndoHistory();
             NotifyModeProperties();
             RaisePreviewInvalidated();
         }
@@ -721,6 +743,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public void BakeOverlay()
     {
         bool ok = _engine.BakeAndExitEditMode();
+        ClearUndoHistory();
 
         RequestCloseLivePreview?.Invoke(this, EventArgs.Empty);
 
@@ -735,6 +758,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public void CancelEditMode()
     {
+        ClearUndoHistory();
         if (!_engine.IsEditMode)
         {
             RequestCloseLivePreview?.Invoke(this, EventArgs.Empty);
@@ -748,6 +772,209 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         RebuildLayerCollections();
         NotifyModeProperties();
         RaisePreviewInvalidated();
+    }
+
+    public void BeginUndoBatch()
+    {
+        if (!_engine.IsEditMode || _isRestoringUndo) return;
+        _undoBatchDepth++;
+    }
+
+    public void EndUndoBatch()
+    {
+        if (_undoBatchDepth <= 0) return;
+        _undoBatchDepth--;
+        if (_undoBatchDepth == 0 && _engine.IsEditMode && !_isRestoringUndo)
+        {
+            CommitUndoStepIfChanged();
+        }
+    }
+
+    public void UndoEdit()
+    {
+        if (!_engine.IsEditMode || _engine.WorkingEditProfile is null || _undoStack.Count == 0)
+        {
+            return;
+        }
+
+        _undoBatchDepth = 0;
+        EditUndoSnapshot target = _undoStack[^1];
+        _undoStack.RemoveAt(_undoStack.Count - 1);
+
+        EditUndoSnapshot? current = CaptureCurrentEditSnapshot();
+        if (current is not null)
+        {
+            PushBounded(_redoStack, current);
+        }
+
+        RestoreEditSnapshot(target);
+    }
+
+    public void RedoEdit()
+    {
+        if (!_engine.IsEditMode || _engine.WorkingEditProfile is null || _redoStack.Count == 0)
+        {
+            return;
+        }
+
+        _undoBatchDepth = 0;
+        EditUndoSnapshot target = _redoStack[^1];
+        _redoStack.RemoveAt(_redoStack.Count - 1);
+
+        EditUndoSnapshot? current = CaptureCurrentEditSnapshot();
+        if (current is not null)
+        {
+            PushBounded(_undoStack, current);
+        }
+
+        RestoreEditSnapshot(target);
+    }
+
+    private void ResetUndoHistory()
+    {
+        _undoStack.Clear();
+        _redoStack.Clear();
+        _undoBatchDepth = 0;
+        _lastCommittedSnapshot = CaptureCurrentEditSnapshot();
+        NotifyUndoProperties();
+    }
+
+    private void ClearUndoHistory()
+    {
+        _undoStack.Clear();
+        _redoStack.Clear();
+        _undoBatchDepth = 0;
+        _lastCommittedSnapshot = null;
+        NotifyUndoProperties();
+    }
+
+    private EditUndoSnapshot? CaptureCurrentEditSnapshot() =>
+        _engine.WorkingEditProfile is { } editProfile
+            ? new EditUndoSnapshot(editProfile.Clone(), SelectedEditLayer?.Id)
+            : null;
+
+    private void CommitUndoStepIfChanged()
+    {
+        if (!_engine.IsEditMode || _engine.WorkingEditProfile is null || _isRestoringUndo)
+        {
+            return;
+        }
+
+        if (_lastCommittedSnapshot is null)
+        {
+            _lastCommittedSnapshot = CaptureCurrentEditSnapshot();
+            return;
+        }
+
+        if (AreEditProfilesEqual(_lastCommittedSnapshot.Profile, _engine.WorkingEditProfile))
+        {
+            return;
+        }
+
+        PushBounded(_undoStack, _lastCommittedSnapshot);
+        _redoStack.Clear();
+        _lastCommittedSnapshot = CaptureCurrentEditSnapshot();
+        NotifyUndoProperties();
+    }
+
+    private void RestoreEditSnapshot(EditUndoSnapshot snapshot)
+    {
+        if (_engine.WorkingEditProfile is null)
+        {
+            return;
+        }
+
+        _isRestoringUndo = true;
+        try
+        {
+            Dictionary<Guid, bool> expandedStates = EditLayers.ToDictionary(l => l.Id, l => l.IsSettingsExpanded);
+
+            DimmingProfile target = _engine.WorkingEditProfile;
+            DimmingProfile src = snapshot.Profile;
+            target.GlobalDimmingStrength = src.GlobalDimmingStrength;
+            target.GlobalFeatherSizePx = src.GlobalFeatherSizePx;
+            target.GlobalFeatherStrength = src.GlobalFeatherStrength;
+            target.Layers.Clear();
+            foreach (MaskRegionLayer layer in src.Layers)
+            {
+                target.Layers.Add(layer.Clone());
+            }
+
+            RebuildEditLayerList(snapshot.SelectedLayerId, expandedStates);
+            _lastCommittedSnapshot = CaptureCurrentEditSnapshot();
+
+            OnPropertyChanged(nameof(EditGlobalDimmingPercent));
+            OnPropertyChanged(nameof(EditGlobalFeatherSizePx));
+            OnPropertyChanged(nameof(EditGlobalFeatherStrengthPercent));
+            OnPropertyChanged(nameof(GlobalDimmingSummaryText));
+            OnPropertyChanged(nameof(GlobalFeatherSizeSummaryText));
+            OnPropertyChanged(nameof(GlobalFeatherStrengthSummaryText));
+            OnPropertyChanged(nameof(HasNoEditLayers));
+            NotifyUndoProperties();
+
+            _engine.NotifyEditWorkspaceChanged();
+            RaisePreviewInvalidated();
+        }
+        finally
+        {
+            _isRestoringUndo = false;
+        }
+    }
+
+    private void NotifyUndoProperties()
+    {
+        OnPropertyChanged(nameof(CanUndoEdit));
+        OnPropertyChanged(nameof(CanRedoEdit));
+        OnPropertyChanged(nameof(UndoHistoryCount));
+        OnPropertyChanged(nameof(RedoHistoryCount));
+        OnPropertyChanged(nameof(UndoButtonTooltip));
+        OnPropertyChanged(nameof(RedoButtonTooltip));
+        UndoEditCommand.RaiseCanExecuteChanged();
+        RedoEditCommand.RaiseCanExecuteChanged();
+    }
+
+    private static void PushBounded(List<EditUndoSnapshot> stack, EditUndoSnapshot item)
+    {
+        stack.Add(item);
+        while (stack.Count > MaxUndoHistory)
+        {
+            stack.RemoveAt(0);
+        }
+    }
+
+    private static bool AreEditProfilesEqual(DimmingProfile a, DimmingProfile b)
+    {
+        if (Math.Abs(a.GlobalDimmingStrength - b.GlobalDimmingStrength) > 1e-6 ||
+            a.GlobalFeatherSizePx != b.GlobalFeatherSizePx ||
+            Math.Abs(a.GlobalFeatherStrength - b.GlobalFeatherStrength) > 1e-6 ||
+            a.Layers.Count != b.Layers.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < a.Layers.Count; i++)
+        {
+            MaskRegionLayer la = a.Layers[i];
+            MaskRegionLayer lb = b.Layers[i];
+            if (la.Id != lb.Id ||
+                la.Name != lb.Name ||
+                la.PngFilePath != lb.PngFilePath ||
+                la.IsEnabled != lb.IsEnabled ||
+                la.IsLocked != lb.IsLocked ||
+                la.OffsetX != lb.OffsetX ||
+                la.OffsetY != lb.OffsetY ||
+                la.OverrideDimming != lb.OverrideDimming ||
+                Math.Abs(la.DimmingStrength - lb.DimmingStrength) > 1e-6 ||
+                la.OverrideFeatherSize != lb.OverrideFeatherSize ||
+                la.OverrideFeatherStrength != lb.OverrideFeatherStrength ||
+                la.FeatherSizePx != lb.FeatherSizePx ||
+                Math.Abs(la.FeatherStrength - lb.FeatherStrength) > 1e-6)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void AddLayerFromPngDialog()
@@ -1028,9 +1255,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     private void NotifyWorkspaceModified()
     {
-        if (_suppressWorkspaceCallback)
+        if (_suppressWorkspaceCallback || _isRestoringUndo)
         {
             return;
+        }
+
+        if (_undoBatchDepth == 0)
+        {
+            CommitUndoStepIfChanged();
         }
 
         _engine.NotifyEditWorkspaceChanged();
