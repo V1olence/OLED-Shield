@@ -59,6 +59,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
     private ID2D1DeviceContext? _d2dContext;
     private IDXGISwapChain1? _swapChain;
     private ID2D1Bitmap1? _swapChainTargetBitmap;
+    private ID3D11Texture2D? _bakedD3DTexture;
     private ID2D1Bitmap1? _bakedOverlayBitmap;
     private IDCompositionDevice? _dCompDevice;
     private IDCompositionTarget? _dCompTarget;
@@ -112,6 +113,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
 
         DisposeAndNull(ref _swapChainTargetBitmap);
         DisposeAndNull(ref _bakedOverlayBitmap);
+        DisposeAndNull(ref _bakedD3DTexture);
 
         Result hr = _swapChain!.ResizeBuffers(
             2,
@@ -149,6 +151,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         if (enabledLayers.Count == 0)
         {
             DisposeAndNull(ref _bakedOverlayBitmap);
+            DisposeAndNull(ref _bakedD3DTexture);
             UnloadEditWorkspace();
             return warnings;
         }
@@ -328,10 +331,15 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
             return;
         }
 
-        foreach (MaskRegionLayer layer in enabledLayers)
+        // Iterate bottom-to-top so index 0 (top of the UI layer list) is drawn last and strictly wins on top.
+        bool hasAnyLayerBelow = false;
+        for (int i = enabledLayers.Count - 1; i >= 0; i--)
         {
+            MaskRegionLayer layer = enabledLayers[i];
             float effectiveDimming = (float)layer.ResolveEffectiveDimming(profile.GlobalDimmingStrength) * masterMultiplier;
-            if (effectiveDimming <= 0.0005f)
+
+            // Skip bottom-most 0% layer over an already empty canvas; upper 0% layers still execute punch-out.
+            if (!hasAnyLayerBelow && effectiveDimming <= 0.0005f)
             {
                 continue;
             }
@@ -366,7 +374,13 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
                 resolvedChannelMode,
                 effectiveDimming,
                 scaledFeatherSizePx,
-                featherStrength);
+                featherStrength,
+                overwriteLowerLayers: hasAnyLayerBelow);
+
+            if (effectiveDimming > 0.0005f)
+            {
+                hasAnyLayerBelow = true;
+            }
         }
     }
 
@@ -379,7 +393,8 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         MaskChannelMode channelMode,
         float effectiveDimming,
         int featherSizePx,
-        float featherStrength)
+        float featherStrength,
+        bool overwriteLowerLayers)
     {
         if (_d2dContext is null)
         {
@@ -388,11 +403,10 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
 
         bool useFeather = featherSizePx > 0 && featherStrength > 0.005f;
         bool isScaled = MathF.Abs(scaleX - 1f) > 0.001f || MathF.Abs(scaleY - 1f) > 0.001f;
+        float clampedDimming = Math.Clamp(effectiveDimming, 0f, 1f);
 
-        // 1. GPU ColorMatrix converts source bitmap into pure-black (#000000) premultiplied alpha (R=0, G=0, B=0).
-        //    When no outward feathering is needed, effectiveDimming is folded directly into this matrix.
-        float initialAlphaGain = useFeather ? 1f : effectiveDimming;
-        D2DMatrix5x4 normMatrix = BuildPureBlackAlphaMatrix(channelMode, initialAlphaGain);
+        // 1. GPU ColorMatrix normalizes source bitmap into pure-black (#000000) premultiplied alpha (R=0, G=0, B=0, A=srcMask).
+        D2DMatrix5x4 normMatrix = BuildPureBlackAlphaMatrix(channelMode, gain: 1f);
 
         using ID2D1Effect normalizeEffect = CreateEffect(EffectGuids.ColorMatrix);
         normalizeEffect.SetInput(0, sourceBitmap, true);
@@ -400,7 +414,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         SetEffectProp(normalizeEffect, (uint)ColorMatrixProperties.AlphaMode, (uint)ColorMatrixAlphaMode.Premultiplied);
         SetEffectProp(normalizeEffect, (uint)ColorMatrixProperties.ClampOutput, 1);
 
-        // 2. GPU AffineTransform2D scales and positions the layer proportionally onto target monitor physical pixels.
+        // 2. GPU AffineTransform2D scales and positions the layer onto target monitor physical pixels.
         Matrix3x2 layerTransform = Matrix3x2.CreateScale(scaleX, scaleY) * Matrix3x2.CreateTranslation(scaledOffsetX, scaledOffsetY);
         AffineTransform2DInterpolationMode transformInterp = isScaled
             ? AffineTransform2DInterpolationMode.HighQualityCubic
@@ -412,63 +426,114 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         SetEffectProp(translateEffect, (uint)AffineTransform2DProperties.BorderMode, (uint)BorderMode.Soft);
         SetEffectProp(translateEffect, (uint)AffineTransform2DProperties.InterpolationMode, (uint)transformInterp);
 
-        if (!useFeather)
+        // Core presence stencil: ramps [0..0.05] alpha -> [0..1.0] so any non-transparent core pixel (even semi-transparent PNGs)
+        // completely clears underlying layers (1 - stencil = 0) while preserving smooth 1px anti-aliased silhouette edges.
+        ID2D1Effect? coreStencilEffect = null;
+        ID2D1Effect? dilateEffect = null;
+        ID2D1Effect? blurEffect = null;
+        ID2D1Effect? curveEffect = null;
+        ID2D1Effect? valueCompositeEffect = null;
+        ID2D1Effect? eraseCompositeEffect = null;
+        ID2D1Effect? dimScaleEffect = null;
+
+        try
         {
-            using ID2D1Image finalCoreImage = translateEffect.Output;
-            _d2dContext.DrawImage(finalCoreImage, null, null, InterpolationMode.Linear, CompositeMode.SourceOver);
-            return;
+            if (overwriteLowerLayers)
+            {
+                coreStencilEffect = CreateEffect(EffectGuids.LinearTransfer);
+                coreStencilEffect.SetInputEffect(0, translateEffect);
+                SetEffectProp(coreStencilEffect, (uint)LinearTransferProperties.RedDisable, 1);
+                SetEffectProp(coreStencilEffect, (uint)LinearTransferProperties.GreenDisable, 1);
+                SetEffectProp(coreStencilEffect, (uint)LinearTransferProperties.BlueDisable, 1);
+                SetEffectProp(coreStencilEffect, (uint)LinearTransferProperties.AlphaYIntercept, 0f);
+                SetEffectProp(coreStencilEffect, (uint)LinearTransferProperties.AlphaSlope, 20f);
+                SetEffectProp(coreStencilEffect, (uint)LinearTransferProperties.ClampOutput, 1);
+            }
+
+            ID2D1Effect unscaledLayerValueNode = translateEffect;
+            ID2D1Effect? eraseMaskNode = coreStencilEffect;
+
+            if (useFeather)
+            {
+                int dilateRadius = Math.Clamp((int)MathF.Round(featherSizePx * (0.12f + 0.30f * featherStrength)), 1, 48);
+                uint kernelDim = (uint)((dilateRadius * 2) + 1);
+
+                dilateEffect = CreateEffect(EffectGuids.Morphology);
+                dilateEffect.SetInputEffect(0, translateEffect);
+                SetEffectProp(dilateEffect, (uint)MorphologyProperties.Mode, (uint)MorphologyMode.Dilate);
+                SetEffectProp(dilateEffect, (uint)MorphologyProperties.Width, kernelDim);
+                SetEffectProp(dilateEffect, (uint)MorphologyProperties.Height, kernelDim);
+
+                float sigma = MathF.Max(0.6f, featherSizePx / 2.5f);
+                blurEffect = CreateEffect(EffectGuids.GaussianBlur);
+                blurEffect.SetInputEffect(0, dilateEffect);
+                SetEffectProp(blurEffect, (uint)GaussianBlurProperties.StandardDeviation, sigma);
+                SetEffectProp(blurEffect, (uint)GaussianBlurProperties.BorderMode, (uint)BorderMode.Soft);
+                SetEffectProp(blurEffect, (uint)GaussianBlurProperties.Optimization, (uint)GaussianBlurOptimization.Balanced);
+
+                float alphaAmplitude = 0.20f + (1.40f * featherStrength);
+                float alphaExponent = Math.Clamp(1.85f - (1.30f * featherStrength), 0.35f, 2.20f);
+
+                curveEffect = CreateEffect(EffectGuids.GammaTransfer);
+                curveEffect.SetInputEffect(0, blurEffect);
+                SetEffectProp(curveEffect, (uint)GammaTransferProperties.RedDisable, 1);
+                SetEffectProp(curveEffect, (uint)GammaTransferProperties.GreenDisable, 1);
+                SetEffectProp(curveEffect, (uint)GammaTransferProperties.BlueDisable, 1);
+                SetEffectProp(curveEffect, (uint)GammaTransferProperties.AlphaAmplitude, alphaAmplitude);
+                SetEffectProp(curveEffect, (uint)GammaTransferProperties.AlphaExponent, alphaExponent);
+                SetEffectProp(curveEffect, (uint)GammaTransferProperties.AlphaOffset, 0f);
+                SetEffectProp(curveEffect, (uint)GammaTransferProperties.ClampOutput, 1);
+
+                valueCompositeEffect = CreateEffect(EffectGuids.Composite);
+                valueCompositeEffect.SetInputEffect(0, curveEffect);
+                valueCompositeEffect.SetInputEffect(1, translateEffect);
+                SetEffectProp(valueCompositeEffect, (uint)CompositeProperties.Mode, (uint)CompositeMode.SourceOver);
+                unscaledLayerValueNode = valueCompositeEffect;
+
+                if (overwriteLowerLayers && coreStencilEffect is not null)
+                {
+                    eraseCompositeEffect = CreateEffect(EffectGuids.Composite);
+                    eraseCompositeEffect.SetInputEffect(0, curveEffect);
+                    eraseCompositeEffect.SetInputEffect(1, coreStencilEffect);
+                    SetEffectProp(eraseCompositeEffect, (uint)CompositeProperties.Mode, (uint)CompositeMode.SourceOver);
+                    eraseMaskNode = eraseCompositeEffect;
+                }
+            }
+
+            // Step A (Superimposed Overwrite): Punch out lower layers where this upper layer is present (Dst = Dst * (1 - EraseMask)).
+            if (overwriteLowerLayers && eraseMaskNode is not null)
+            {
+                using ID2D1Image eraseImage = eraseMaskNode.Output;
+                _d2dContext.DrawImage(eraseImage, null, null, InterpolationMode.Linear, CompositeMode.DestinationOut);
+            }
+
+            // Step B: Write this layer's own dimmed pure-black alpha without blending onto cleared pixels.
+            if (clampedDimming > 0.0001f)
+            {
+                D2DMatrix5x4 dimMatrix = default;
+                dimMatrix.M44 = clampedDimming;
+
+                dimScaleEffect = CreateEffect(EffectGuids.ColorMatrix);
+                dimScaleEffect.SetInputEffect(0, unscaledLayerValueNode);
+                SetEffectProp(dimScaleEffect, (uint)ColorMatrixProperties.ColorMatrix, dimMatrix);
+                SetEffectProp(dimScaleEffect, (uint)ColorMatrixProperties.AlphaMode, (uint)ColorMatrixAlphaMode.Premultiplied);
+                SetEffectProp(dimScaleEffect, (uint)ColorMatrixProperties.ClampOutput, 1);
+
+                using ID2D1Image dimmedImage = dimScaleEffect.Output;
+                CompositeMode writeMode = overwriteLowerLayers ? CompositeMode.Plus : CompositeMode.SourceOver;
+                _d2dContext.DrawImage(dimmedImage, null, null, InterpolationMode.Linear, writeMode);
+            }
         }
-
-        // 3. Outward Edge Feathering GPU Subgraph:
-        //    Morphology (Dilate outward) -> GaussianBlur -> GammaTransfer (Curve/Strength) -> Composite (Core OVER Halo)
-        int dilateRadius = Math.Clamp((int)MathF.Round(featherSizePx * (0.12f + 0.30f * featherStrength)), 1, 48);
-        uint kernelDim = (uint)((dilateRadius * 2) + 1);
-
-        using ID2D1Effect dilateEffect = CreateEffect(EffectGuids.Morphology);
-        dilateEffect.SetInputEffect(0, translateEffect);
-        SetEffectProp(dilateEffect, (uint)MorphologyProperties.Mode, (uint)MorphologyMode.Dilate);
-        SetEffectProp(dilateEffect, (uint)MorphologyProperties.Width, kernelDim);
-        SetEffectProp(dilateEffect, (uint)MorphologyProperties.Height, kernelDim);
-
-        float sigma = MathF.Max(0.6f, featherSizePx / 2.5f);
-        using ID2D1Effect blurEffect = CreateEffect(EffectGuids.GaussianBlur);
-        blurEffect.SetInputEffect(0, dilateEffect);
-        SetEffectProp(blurEffect, (uint)GaussianBlurProperties.StandardDeviation, sigma);
-        SetEffectProp(blurEffect, (uint)GaussianBlurProperties.BorderMode, (uint)BorderMode.Soft);
-        SetEffectProp(blurEffect, (uint)GaussianBlurProperties.Optimization, (uint)GaussianBlurOptimization.Balanced);
-
-        // Shape outward falloff curve: higher strength = fuller shoulder; lower strength = steeper immediate taper.
-        float alphaAmplitude = 0.20f + (1.40f * featherStrength);
-        float alphaExponent = Math.Clamp(1.85f - (1.30f * featherStrength), 0.35f, 2.20f);
-
-        using ID2D1Effect curveEffect = CreateEffect(EffectGuids.GammaTransfer);
-        curveEffect.SetInputEffect(0, blurEffect);
-        SetEffectProp(curveEffect, (uint)GammaTransferProperties.RedDisable, 1);
-        SetEffectProp(curveEffect, (uint)GammaTransferProperties.GreenDisable, 1);
-        SetEffectProp(curveEffect, (uint)GammaTransferProperties.BlueDisable, 1);
-        SetEffectProp(curveEffect, (uint)GammaTransferProperties.AlphaAmplitude, alphaAmplitude);
-        SetEffectProp(curveEffect, (uint)GammaTransferProperties.AlphaExponent, alphaExponent);
-        SetEffectProp(curveEffect, (uint)GammaTransferProperties.AlphaOffset, 0f);
-        SetEffectProp(curveEffect, (uint)GammaTransferProperties.ClampOutput, 1);
-
-        // Composite Core OVER Feathered Halo so interior opacity stays 100% intact while gradient extends strictly outward.
-        using ID2D1Effect compositeEffect = CreateEffect(EffectGuids.Composite);
-        compositeEffect.SetInputEffect(0, curveEffect);
-        compositeEffect.SetInputEffect(1, translateEffect);
-        SetEffectProp(compositeEffect, (uint)CompositeProperties.Mode, (uint)CompositeMode.SourceOver);
-
-        // 4. Modulate combined (Core + Outward Halo) pure-black alpha by resolved layer dimming intensity.
-        D2DMatrix5x4 dimMatrix = default;
-        dimMatrix.M44 = Math.Clamp(effectiveDimming, 0f, 1f);
-
-        using ID2D1Effect dimScaleEffect = CreateEffect(EffectGuids.ColorMatrix);
-        dimScaleEffect.SetInputEffect(0, compositeEffect);
-        SetEffectProp(dimScaleEffect, (uint)ColorMatrixProperties.ColorMatrix, dimMatrix);
-        SetEffectProp(dimScaleEffect, (uint)ColorMatrixProperties.AlphaMode, (uint)ColorMatrixAlphaMode.Premultiplied);
-        SetEffectProp(dimScaleEffect, (uint)ColorMatrixProperties.ClampOutput, 1);
-
-        using ID2D1Image finalImage = dimScaleEffect.Output;
-        _d2dContext.DrawImage(finalImage, null, null, InterpolationMode.Linear, CompositeMode.SourceOver);
+        finally
+        {
+            dimScaleEffect?.Dispose();
+            eraseCompositeEffect?.Dispose();
+            valueCompositeEffect?.Dispose();
+            curveEffect?.Dispose();
+            blurEffect?.Dispose();
+            dilateEffect?.Dispose();
+            coreStencilEffect?.Dispose();
+        }
     }
 
     private ID2D1Effect CreateEffect(Guid effectGuid) => new(_d2dContext!.CreateEffect(effectGuid));
@@ -576,7 +641,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
 
     private void EnsureBakedTargetAllocated()
     {
-        if (_d2dContext is null)
+        if (_d2dContext is null || _d3dDevice is null)
         {
             return;
         }
@@ -589,6 +654,24 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         }
 
         DisposeAndNull(ref _bakedOverlayBitmap);
+        DisposeAndNull(ref _bakedD3DTexture);
+
+        var texDesc = new Texture2DDescription
+        {
+            Width = (uint)_width,
+            Height = (uint)_height,
+            MipLevels = 1,
+            ArraySize = 1,
+            Format = Format.R16G16B16A16_Float,
+            SampleDescription = new SampleDescription(1, 0),
+            Usage = ResourceUsage.Default,
+            BindFlags = BindFlags.RenderTarget | BindFlags.ShaderResource,
+            CPUAccessFlags = CpuAccessFlags.None,
+            MiscFlags = ResourceOptionFlags.None
+        };
+
+        _bakedD3DTexture = _d3dDevice.CreateTexture2D(texDesc);
+        using IDXGISurface dxgiSurface = _bakedD3DTexture.QueryInterface<IDXGISurface>();
 
         var bakedProps = new BitmapProperties1(
             new Vortice.DCommon.PixelFormat(Format.R16G16B16A16_Float, Vortice.DCommon.AlphaMode.Premultiplied),
@@ -596,7 +679,48 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
             96f,
             BitmapOptions.Target);
 
-        _bakedOverlayBitmap = _d2dContext.CreateBitmap(new SizeI(_width, _height), nint.Zero, 0, bakedProps);
+        _bakedOverlayBitmap = _d2dContext.CreateBitmapFromDxgiSurface(dxgiSurface, bakedProps);
+    }
+
+    internal unsafe (float R, float G, float B, float A) ReadBakedPixelForSelfTest(int x, int y)
+    {
+        if (_d3dDevice is null || _d3dContext is null || _bakedD3DTexture is null)
+        {
+            throw new InvalidOperationException("Baked GPU texture is not available for readback.");
+        }
+
+        var stagingDesc = new Texture2DDescription
+        {
+            Width = 1,
+            Height = 1,
+            MipLevels = 1,
+            ArraySize = 1,
+            Format = Format.R16G16B16A16_Float,
+            SampleDescription = new SampleDescription(1, 0),
+            Usage = ResourceUsage.Staging,
+            BindFlags = BindFlags.None,
+            CPUAccessFlags = CpuAccessFlags.Read,
+            MiscFlags = ResourceOptionFlags.None
+        };
+
+        using ID3D11Texture2D staging = _d3dDevice.CreateTexture2D(stagingDesc);
+        var srcBox = new Box(x, y, 0, x + 1, y + 1, 1);
+        _d3dContext.CopySubresourceRegion(staging, 0, 0, 0, 0, _bakedD3DTexture, 0, srcBox);
+
+        MappedSubresource mapped = _d3dContext.Map(staging, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
+        try
+        {
+            ushort* halfPtr = (ushort*)mapped.DataPointer;
+            float r = (float)BitConverter.UInt16BitsToHalf(halfPtr[0]);
+            float g = (float)BitConverter.UInt16BitsToHalf(halfPtr[1]);
+            float b = (float)BitConverter.UInt16BitsToHalf(halfPtr[2]);
+            float a = (float)BitConverter.UInt16BitsToHalf(halfPtr[3]);
+            return (r, g, b, a);
+        }
+        finally
+        {
+            _d3dContext.Unmap(staging, 0);
+        }
     }
 
     private static unsafe void SetEffectProp<T>(ID2D1Effect effect, uint propIndex, T value) where T : unmanaged
@@ -747,6 +871,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
 
         UnloadEditWorkspace();
         DisposeAndNull(ref _bakedOverlayBitmap);
+        DisposeAndNull(ref _bakedD3DTexture);
         DisposeAndNull(ref _swapChainTargetBitmap);
         DisposeAndNull(ref _rootVisual);
         DisposeAndNull(ref _dCompTarget);

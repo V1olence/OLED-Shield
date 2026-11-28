@@ -137,19 +137,20 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
             double globalStrength = _viewModel.CurrentGlobalFeatherStrengthFraction;
 
             // Decoupled from IsOverlayEnabled: ALWAYS composite enabled layers in the Live Preview window.
-            foreach (LayerItemViewModel layer in layers)
+            // Iterate top-to-bottom (index 0 = topmost layer) and exclude upper layers' footprints from lower layers
+            // so superimposed layers never blend or double-darken — the layer on top is strictly displayed.
+            var viewportGeom = new RectangleGeometry(viewport);
+            Geometry? occludedByUpperLayers = null;
+
+            for (int i = 0; i < layers.Count; i++)
             {
+                LayerItemViewModel layer = layers[i];
                 if (!layer.IsEnabled)
                 {
                     continue;
                 }
 
                 double effDim = layer.ResolveEffectiveDimming(globalDim);
-                if (effDim <= 0.005)
-                {
-                    continue;
-                }
-
                 (int lw, int lh, BitmapSource? thumb) = ResolveLayerProxy(layer);
                 Rect coreRect = new(
                     viewport.Left + (layer.OffsetX * scale),
@@ -161,56 +162,77 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
                 double effStrength = layer.ResolveEffectiveFeatherStrength(globalStrength);
                 double spreadScreenPx = effSizePx * scale;
 
-                if (spreadScreenPx >= 1.0 && effStrength > 0.01)
+                if (effDim > 0.005)
                 {
-                    const int bands = 6;
-                    for (int b = bands; b >= 1; b--)
+                    if (occludedByUpperLayers is not null)
                     {
-                        double t0 = (b - 1.0) / bands;
-                        double t1 = (double)b / bands;
-                        double pad0 = t0 * spreadScreenPx;
-                        double pad1 = t1 * spreadScreenPx;
-                        double falloff = ComputePreviewFalloff((t0 + t1) * 0.5, effStrength);
-                        byte bandAlpha = (byte)Math.Clamp((int)Math.Round(effDim * falloff * 255.0), 0, 255);
-                        if (bandAlpha <= 1)
+                        var remainingClip = new CombinedGeometry(GeometryCombineMode.Exclude, viewportGeom, occludedByUpperLayers);
+                        dc.PushClip(remainingClip);
+                    }
+
+                    if (spreadScreenPx >= 1.0 && effStrength > 0.01)
+                    {
+                        const int bands = 6;
+                        for (int b = bands; b >= 1; b--)
                         {
-                            continue;
+                            double t0 = (b - 1.0) / bands;
+                            double t1 = (double)b / bands;
+                            double pad0 = t0 * spreadScreenPx;
+                            double pad1 = t1 * spreadScreenPx;
+                            double falloff = ComputePreviewFalloff((t0 + t1) * 0.5, effStrength);
+                            byte bandAlpha = (byte)Math.Clamp((int)Math.Round(effDim * falloff * 255.0), 0, 255);
+                            if (bandAlpha <= 1)
+                            {
+                                continue;
+                            }
+
+                            Rect outer = InflateRect(coreRect, pad1);
+                            Rect inner = InflateRect(coreRect, pad0);
+                            var ringGeom = new CombinedGeometry(
+                                GeometryCombineMode.Exclude,
+                                new RectangleGeometry(outer),
+                                new RectangleGeometry(inner));
+
+                            var bandBrush = new SolidColorBrush(Color.FromArgb(bandAlpha, 0, 0, 0));
+                            dc.DrawGeometry(bandBrush, null, ringGeom);
                         }
+                    }
 
-                        Rect outer = InflateRect(coreRect, pad1);
-                        Rect inner = InflateRect(coreRect, pad0);
-                        var ringGeom = new CombinedGeometry(
-                            GeometryCombineMode.Exclude,
-                            new RectangleGeometry(outer),
-                            new RectangleGeometry(inner));
+                    byte coreAlpha = (byte)Math.Clamp((int)Math.Round(effDim * 255.0), 0, 255);
+                    var coreBrush = new SolidColorBrush(Color.FromArgb(coreAlpha, 0, 0, 0));
 
-                        var bandBrush = new SolidColorBrush(Color.FromArgb(bandAlpha, 0, 0, 0));
-                        dc.DrawGeometry(bandBrush, null, ringGeom);
+                    if (thumb is not null)
+                    {
+                        dc.PushOpacityMask(new ImageBrush(thumb));
+                        dc.DrawRectangle(coreBrush, null, coreRect);
+                        dc.Pop();
+                    }
+                    else
+                    {
+                        dc.DrawRectangle(coreBrush, null, coreRect);
+                    }
+
+                    if (occludedByUpperLayers is not null)
+                    {
+                        dc.Pop();
                     }
                 }
 
-                byte coreAlpha = (byte)Math.Clamp((int)Math.Round(effDim * 255.0), 0, 255);
-                var coreBrush = new SolidColorBrush(Color.FromArgb(coreAlpha, 0, 0, 0));
-
-                if (thumb is not null)
-                {
-                    dc.PushOpacityMask(new ImageBrush(thumb));
-                    dc.DrawRectangle(coreBrush, null, coreRect);
-                    dc.Pop();
-                }
-                else
-                {
-                    dc.DrawRectangle(coreBrush, null, coreRect);
-                }
+                // Occlude this layer's footprint (even if effDim == 0% cutout!) so lower layers never bleed through it.
+                var layerCoreGeom = new RectangleGeometry(coreRect);
+                occludedByUpperLayers = occludedByUpperLayers is null
+                    ? layerCoreGeom
+                    : new CombinedGeometry(GeometryCombineMode.Union, occludedByUpperLayers, layerCoreGeom);
 
                 LastRenderedLayerCount++;
             }
 
-            // Interactive layer bounding frames in Edit Mode
+            // Interactive layer bounding frames in Edit Mode (drawn bottom-to-top so topmost / selected frame stays clear)
             if (_viewModel.IsEditMode)
             {
-                foreach (LayerItemViewModel layer in layers)
+                for (int i = layers.Count - 1; i >= 0; i--)
                 {
+                    LayerItemViewModel layer = layers[i];
                     bool isSelected = ReferenceEquals(layer, _viewModel.SelectedEditLayer);
                     (int lw, int lh, _) = ResolveLayerProxy(layer);
                     Rect rect = new(
@@ -255,8 +277,9 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
             return;
         }
 
+        // Hit-test top-to-bottom (index 0 = topmost layer) so clicking an overlap selects the frontmost layer.
         IReadOnlyList<LayerItemViewModel> layers = _viewModel.DisplayLayers;
-        for (int i = layers.Count - 1; i >= 0; i--)
+        for (int i = 0; i < layers.Count; i++)
         {
             LayerItemViewModel candidate = layers[i];
             (int lw, int lh, _) = ResolveLayerProxy(candidate);

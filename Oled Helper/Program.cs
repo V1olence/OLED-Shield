@@ -292,6 +292,72 @@ public static class Program
                 throw new InvalidOperationException("Bake failed to auto-close LivePreviewWindow or unload edit buffers.");
             }
 
+            // 5. Hardware GPU Pixel Verification: Superimposed layers MUST NOT blend — topmost layer (index 0) strictly wins!
+            string solidBoxPng = Path.Combine(tempRoot, "solid_box_100.png");
+            SampleMaskGenerator.GenerateSolidBarMaskPng(solidBoxPng, 200, 200, alpha: 1.0);
+
+            var overlapProfile = new DimmingProfile
+            {
+                Name = "Overlap Test",
+                GlobalDimmingStrength = 0.60,
+                GlobalFeatherSizePx = 0,
+                GlobalFeatherStrength = 0.0,
+                Layers =
+                [
+                    // Index 0 = TOPMOST layer (35% dimming at 50..250, 50..250)
+                    new MaskRegionLayer
+                    {
+                        Name = "Top Layer 35%",
+                        PngFilePath = solidBoxPng,
+                        IsEnabled = true,
+                        OffsetX = 50,
+                        OffsetY = 50,
+                        ReferenceMonitorWidth = 3840,
+                        ReferenceMonitorHeight = 2160,
+                        OverrideDimming = true,
+                        DimmingStrength = 0.35
+                    },
+                    // Index 1 = BOTTOM layer (80% dimming at 0..200, 0..200)
+                    new MaskRegionLayer
+                    {
+                        Name = "Bottom Layer 80%",
+                        PngFilePath = solidBoxPng,
+                        IsEnabled = true,
+                        OffsetX = 0,
+                        OffsetY = 0,
+                        ReferenceMonitorWidth = 3840,
+                        ReferenceMonitorHeight = 2160,
+                        OverrideDimming = true,
+                        DimmingStrength = 0.80
+                    }
+                ]
+            };
+
+            renderer.BakeProfileAndUnloadLayers(overlapProfile, maskSource);
+
+            // Sample bottom-only pixel (20, 20) -> must be 0.80
+            (float rBot, float gBot, float bBot, float aBot) = renderer.ReadBakedPixelForSelfTest(20, 20);
+            // Sample superimposed pixel (100, 100) -> must be strictly Top Layer 0.35 (NOT blended 0.87, NOT bottom 0.80!)
+            (float rTop, float gTop, float bTop, float aTop) = renderer.ReadBakedPixelForSelfTest(100, 100);
+
+            if (MathF.Abs(rTop) > 1e-4f || MathF.Abs(gTop) > 1e-4f || MathF.Abs(bTop) > 1e-4f ||
+                MathF.Abs(aBot - 0.80f) > 0.015f ||
+                MathF.Abs(aTop - 0.35f) > 0.015f)
+            {
+                throw new InvalidOperationException(
+                    $"Superimposed non-blending check failed: BottomOnlyA={aBot:F3} (expected 0.800), OverlapA={aTop:F3} (expected 0.350).");
+            }
+
+            // Also verify 0% Top Layer cutout over 80% Bottom Layer -> Overlap pixel must be 0.00!
+            overlapProfile.Layers[0].DimmingStrength = 0.0;
+            renderer.BakeProfileAndUnloadLayers(overlapProfile, maskSource);
+            (_, _, _, float aCutout) = renderer.ReadBakedPixelForSelfTest(100, 100);
+            if (MathF.Abs(aCutout) > 0.01f)
+            {
+                throw new InvalidOperationException($"0% Top Layer punch-out failed: OverlapA={aCutout:F3} (expected 0.000).");
+            }
+            Console.WriteLine($"[PASS] Non-Blending Superimposed Layers (GPU Readback): Bottom={aBot:F2}, Overlap(35% over 80%)={aTop:F2}, Overlap(0% over 80%)={aCutout:F2}.");
+
             settingsWin.Close();
             Console.WriteLine($"[PASS] Full Two-State Pipeline Verified (scRGB Active = {engine.IsHdrColorSpaceActive}).");
 

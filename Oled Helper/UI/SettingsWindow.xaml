@@ -408,7 +408,7 @@
                     <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="10,10">
                         <StackPanel>
                             <Grid Margin="0,0,0,8">
-                                <TextBlock Text="PNG Region Layers"
+                                <TextBlock Text="PNG Layers (Top = Front)"
                                            FontWeight="SemiBold"
                                            Foreground="#F8FAFC"
                                            VerticalAlignment="Center" />
@@ -426,11 +426,13 @@
                                             Padding="7,3"
                                             Margin="0,0,4,0" />
                                     <Button Content="▲"
+                                            ToolTip="Move Layer Up (Bring Forward on Top)"
                                             Command="{Binding MoveLayerUpCommand}"
                                             Style="{StaticResource DarkButton}"
                                             Padding="6,3"
                                             Margin="0,0,3,0" />
                                     <Button Content="▼"
+                                            ToolTip="Move Layer Down (Send Behind)"
                                             Command="{Binding MoveLayerDownCommand}"
                                             Style="{StaticResource DarkButton}"
                                             Padding="6,3"
