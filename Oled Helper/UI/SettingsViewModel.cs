@@ -29,6 +29,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     private HotkeyBinding _toggleHotkey = HotkeyBinding.DefaultToggle;
     private bool _isCapturingHotkey;
     private bool _isLivePreviewOpen;
+    private bool _isSettingsPopupOpen;
     private string? _feedbackMessage;
     private bool _suppressWorkspaceCallback;
 
@@ -55,6 +56,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         BakeOverlayCommand = new RelayCommand(BakeOverlay);
         CancelEditModeCommand = new RelayCommand(CancelEditMode);
         ToggleLivePreviewCommand = new RelayCommand(() => RequestLivePreviewToggle?.Invoke(this, EventArgs.Empty));
+        OpenSettingsPopupCommand = new RelayCommand(() => IsSettingsPopupOpen = true);
+        CloseSettingsPopupCommand = new RelayCommand(() => IsSettingsPopupOpen = false);
 
         LoadPreviewBackgroundCommand = new RelayCommand(BrowsePreviewBackground);
         ClearPreviewBackgroundCommand = new RelayCommand(ClearPreviewBackground, () => HasPreviewBackground);
@@ -96,6 +99,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public RelayCommand BakeOverlayCommand { get; }
     public RelayCommand CancelEditModeCommand { get; }
     public RelayCommand ToggleLivePreviewCommand { get; }
+    public RelayCommand OpenSettingsPopupCommand { get; }
+    public RelayCommand CloseSettingsPopupCommand { get; }
     public RelayCommand LoadPreviewBackgroundCommand { get; }
     public RelayCommand ClearPreviewBackgroundCommand { get; }
 
@@ -147,6 +152,32 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             }
         }
     }
+
+    public bool MinimizeToTrayOnClose
+    {
+        get => _engine.Config.MinimizeToTrayOnClose;
+        set
+        {
+            if (_engine.Config.MinimizeToTrayOnClose != value)
+            {
+                _engine.Config.MinimizeToTrayOnClose = value;
+                _engine.SaveConfigState();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CloseWindowButtonLabel));
+            }
+        }
+    }
+
+    public string CloseWindowButtonLabel => MinimizeToTrayOnClose ? "Close to Tray" : "Exit";
+
+    public bool IsSettingsPopupOpen
+    {
+        get => _isSettingsPopupOpen;
+        set => SetField(ref _isSettingsPopupOpen, value);
+    }
+
+    public string ActiveMonitorCompactLabel =>
+        $"{_engine.ActiveMonitor.FriendlyName} ({_engine.ActiveMonitor.Width}×{_engine.ActiveMonitor.Height})";
 
     public bool ShowUnbakedOnMonitor
     {
@@ -211,6 +242,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
                 RefreshMonitorScaleOnAllLayers();
                 OnPropertyChanged(nameof(ActiveMonitorWidth));
                 OnPropertyChanged(nameof(ActiveMonitorHeight));
+                OnPropertyChanged(nameof(ActiveMonitorCompactLabel));
                 OnPropertyChanged(nameof(MonitorGridDimensionsLabel));
                 OnPropertyChanged(nameof(EngineStatusText));
                 OnPropertyChanged(nameof(RuntimeMemoryBannerTitle));
@@ -823,8 +855,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(IsOverlayEnabled));
         OnPropertyChanged(nameof(StartMinimizedToTray));
+        OnPropertyChanged(nameof(MinimizeToTrayOnClose));
+        OnPropertyChanged(nameof(CloseWindowButtonLabel));
         OnPropertyChanged(nameof(ActiveMonitorWidth));
         OnPropertyChanged(nameof(ActiveMonitorHeight));
+        OnPropertyChanged(nameof(ActiveMonitorCompactLabel));
         OnPropertyChanged(nameof(MonitorGridDimensionsLabel));
         OnPropertyChanged(nameof(EngineStatusText));
         OnPropertyChanged(nameof(RuntimeMemoryBannerTitle));

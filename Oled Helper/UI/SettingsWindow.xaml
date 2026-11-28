@@ -102,113 +102,114 @@
         </Style>
     </Window.Resources>
 
-    <Border Padding="18,16,18,16">
-        <StackPanel>
-            <!-- ================= GLOBAL SYSTEM HEADER BAR ================= -->
-            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10" Padding="12,10">
-                <StackPanel>
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+    <Grid>
+        <Border Padding="18,16,18,16">
+            <StackPanel>
+                <!-- ================= GLOBAL SYSTEM HEADER BAR ================= -->
+                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10" Padding="12,10">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
-                        <CheckBox Grid.Column="0"
-                                  Content="Overlay Active"
-                                  IsChecked="{Binding IsOverlayEnabled}"
-                                  Foreground="#F8FAFC"
-                                  FontWeight="SemiBold"
-                                  VerticalAlignment="Center" />
+                            <CheckBox Grid.Column="0"
+                                      Content="Overlay Active"
+                                      IsChecked="{Binding IsOverlayEnabled}"
+                                      Foreground="#F8FAFC"
+                                      FontWeight="SemiBold"
+                                      VerticalAlignment="Center" />
 
-                        <CheckBox Grid.Column="2"
-                                  Content="Start minimized to system tray"
-                                  IsChecked="{Binding StartMinimizedToTray}"
-                                  Foreground="#CBD5E1"
-                                  VerticalAlignment="Center" />
+                            <Border Grid.Column="2"
+                                    Background="#0B0E14"
+                                    BorderBrush="#232B38"
+                                    BorderThickness="1"
+                                    CornerRadius="5"
+                                    Padding="9,4"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ActiveMonitorCompactLabel}"
+                                           FontSize="11.5"
+                                           Foreground="#94A3B8"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Border>
 
-                        <ComboBox Grid.Column="4"
-                                  ItemsSource="{Binding AvailableMonitors}"
-                                  SelectedItem="{Binding SelectedMonitor}"
-                                  DisplayMemberPath="Label"
-                                  Padding="7,4" />
-
-                        <Button Grid.Column="5"
-                                Content="Refresh"
-                                Command="{Binding RefreshMonitorsCommand}"
-                                Style="{StaticResource DarkButton}"
-                                Margin="6,0,0,0" />
-                    </Grid>
-
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="170" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Column="0"
-                                   Text="Hotkey:"
-                                   Style="{StaticResource SubLabel}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,6,0" />
-
-                        <TextBox Grid.Column="1"
-                                 Style="{StaticResource DarkTextBox}"
-                                 Text="{Binding HotkeyDisplayText, Mode=OneWay}"
-                                 IsReadOnly="True"
-                                 FontWeight="SemiBold"
-                                 VerticalContentAlignment="Center" />
-
-                        <Button Grid.Column="2"
-                                Content="{Binding CaptureButtonLabel}"
-                                Command="{Binding BeginCaptureHotkeyCommand}"
-                                Style="{StaticResource DarkButton}"
-                                Margin="6,0,0,0" />
-
-                        <Button Grid.Column="3"
-                                Content="Default"
-                                Command="{Binding ResetDefaultHotkeyCommand}"
-                                Style="{StaticResource DarkButton}"
-                                Margin="5,0,0,0" />
-
-                        <!-- Toggleable Separate Live Preview Window Button -->
-                        <Button Grid.Column="5"
-                                Content="{Binding LivePreviewButtonLabel}"
-                                Command="{Binding ToggleLivePreviewCommand}"
-                                Style="{StaticResource DarkButton}"
-                                Margin="8,0,8,0" />
-
-                        <!-- State Transition Buttons: Edit Overlay vs Cancel + Bake Overlay -->
-                        <Button Grid.Column="6"
-                                Content="✎ Edit Overlay"
-                                Command="{Binding EnterEditModeCommand}"
-                                Visibility="{Binding IsBakedMode, Converter={StaticResource BoolToVis}}"
-                                Style="{StaticResource AccentButton}"
-                                Padding="16,6" />
-
-                        <StackPanel Grid.Column="6"
-                                    Orientation="Horizontal"
-                                    Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
-                            <Button Content="Cancel"
-                                    Command="{Binding CancelEditModeCommand}"
+                            <Button Grid.Column="3"
+                                    Content="⚙ Settings"
+                                    Command="{Binding OpenSettingsPopupCommand}"
                                     Style="{StaticResource DarkButton}"
-                                    Margin="0,0,6,0" />
-                            <Button Content="Bake Overlay"
-                                    Command="{Binding BakeOverlayCommand}"
+                                    Margin="8,0,0,0" />
+
+                            <!-- Toggleable Separate Live Preview Window Button -->
+                            <Button Grid.Column="4"
+                                    Content="{Binding LivePreviewButtonLabel}"
+                                    Command="{Binding ToggleLivePreviewCommand}"
+                                    Style="{StaticResource DarkButton}"
+                                    Margin="8,0,8,0" />
+
+                            <!-- State Transition Buttons: Edit Overlay vs Cancel + Bake Overlay -->
+                            <Button Grid.Column="5"
+                                    Content="✎ Edit Overlay"
+                                    Command="{Binding EnterEditModeCommand}"
+                                    Visibility="{Binding IsBakedMode, Converter={StaticResource BoolToVis}}"
                                     Style="{StaticResource AccentButton}"
                                     Padding="16,6" />
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-            </Border>
+
+                            <StackPanel Grid.Column="5"
+                                        Orientation="Horizontal"
+                                        Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
+                                <Button Content="Cancel"
+                                        Command="{Binding CancelEditModeCommand}"
+                                        Style="{StaticResource DarkButton}"
+                                        Margin="0,0,6,0" />
+                                <Button Content="Bake Overlay"
+                                        Command="{Binding BakeOverlayCommand}"
+                                        Style="{StaticResource AccentButton}"
+                                        Padding="16,6" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="180" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0"
+                                       Text="Toggle Hotkey:"
+                                       Style="{StaticResource SubLabel}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,6,0" />
+
+                            <TextBox Grid.Column="1"
+                                     Style="{StaticResource DarkTextBox}"
+                                     Text="{Binding HotkeyDisplayText, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     FontWeight="SemiBold"
+                                     VerticalContentAlignment="Center" />
+
+                            <Button Grid.Column="2"
+                                    Content="{Binding CaptureButtonLabel}"
+                                    Command="{Binding BeginCaptureHotkeyCommand}"
+                                    Style="{StaticResource DarkButton}"
+                                    Margin="6,0,0,0" />
+
+                            <Button Grid.Column="3"
+                                    Content="Default"
+                                    Command="{Binding ResetDefaultHotkeyCommand}"
+                                    Style="{StaticResource DarkButton}"
+                                    Margin="5,0,0,0" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
             <!-- ================= VIEW 1: BAKED RUNTIME VIEW (Default) ================= -->
             <StackPanel Visibility="{Binding IsBakedMode, Converter={StaticResource BoolToVis}}">
@@ -299,13 +300,33 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <TextBlock Text="●"
-                                                           Foreground="#10B981"
                                                            Margin="0,0,8,0"
-                                                           VerticalAlignment="Center" />
+                                                           VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#10B981" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                                                    <Setter Property="Foreground" Value="#64748B" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                                 <TextBlock Text="{Binding Name}"
                                                            FontWeight="SemiBold"
-                                                           Foreground="#E2E8F0"
-                                                           Margin="0,0,8,0" />
+                                                           Margin="0,0,8,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#E2E8F0" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                                                    <Setter Property="Foreground" Value="#64748B" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                                 <TextBlock Text="{Binding PngFileNameDisplay}"
                                                            Foreground="#64748B"
                                                            FontFamily="Consolas"
@@ -320,10 +341,24 @@
                                                            VerticalAlignment="Center"
                                                            Margin="0,0,10,0" />
                                                 <Border Background="#17202E" BorderBrush="#2D3B4E" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,0">
-                                                    <TextBlock Text="{Binding DimmingBadgeText}" FontFamily="Consolas" FontSize="11.5" Foreground="#38BDF8" />
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="⚡"
+                                                                   Foreground="#FACC15"
+                                                                   FontSize="11.5"
+                                                                   Margin="0,0,2,0"
+                                                                   Visibility="{Binding OverrideDimming, Converter={StaticResource BoolToVis}}" />
+                                                        <TextBlock Text="{Binding DimmingShortValueText}" FontFamily="Consolas" FontSize="11.5" Foreground="#38BDF8" />
+                                                    </StackPanel>
                                                 </Border>
                                                 <Border Background="#17202E" BorderBrush="#2D3B4E" BorderThickness="1" CornerRadius="4" Padding="6,2">
-                                                    <TextBlock Text="{Binding FeatherBadgeText}" FontFamily="Consolas" FontSize="11.5" Foreground="#CBD5E1" />
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="⚡"
+                                                                   Foreground="#FACC15"
+                                                                   FontSize="11.5"
+                                                                   Margin="0,0,2,0"
+                                                                   Visibility="{Binding OverrideFeather, Converter={StaticResource BoolToVis}}" />
+                                                        <TextBlock Text="{Binding FeatherShortValueText}" FontFamily="Consolas" FontSize="11.5" Foreground="#CBD5E1" />
+                                                    </StackPanel>
                                                 </Border>
                                             </StackPanel>
                                         </Grid>
@@ -474,13 +509,18 @@
                                                        Foreground="#E2E8F0"
                                                        VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Grid.Column="2"
-                                                       Text="{Binding DimmingBadgeText}"
-                                                       Foreground="#38BDF8"
-                                                       FontFamily="Consolas"
-                                                       FontSize="11.5"
-                                                       VerticalAlignment="Center"
-                                                       Margin="8,0,2,0" />
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,2,0">
+                                                <TextBlock Text="⚡"
+                                                           Foreground="#FACC15"
+                                                           FontSize="11.5"
+                                                           Margin="0,0,2,0"
+                                                           Visibility="{Binding OverrideDimming, Converter={StaticResource BoolToVis}}" />
+                                                <TextBlock Text="{Binding DimmingShortValueText}"
+                                                           Foreground="#38BDF8"
+                                                           FontFamily="Consolas"
+                                                           FontSize="11.5"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -577,11 +617,35 @@
                                                     Padding="9,3"
                                                     FontSize="11.5"
                                                     Margin="0,0,5,0" />
-                                            <Button Content="⚡ Override"
-                                                    Command="{Binding DataContext.SetDimOverrideCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    Style="{StaticResource DarkButton}"
+                                            <Button Command="{Binding DataContext.SetDimOverrideCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     Padding="9,3"
-                                                    FontSize="11.5" />
+                                                    FontSize="11.5">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource DarkButton}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="#CA8A04" />
+                                                                <Setter Property="Background" Value="#252014" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="⚡ " VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="#94A3B8" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
+                                                                        <Setter Property="Foreground" Value="#FACC15" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Text="Override" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
                                         </StackPanel>
                                     </Grid>
 
@@ -623,11 +687,35 @@
                                                     Padding="9,3"
                                                     FontSize="11.5"
                                                     Margin="0,0,5,0" />
-                                            <Button Content="⚡ Override"
-                                                    Command="{Binding DataContext.SetFeatherOverrideCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    Style="{StaticResource DarkButton}"
+                                            <Button Command="{Binding DataContext.SetFeatherOverrideCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     Padding="9,3"
-                                                    FontSize="11.5" />
+                                                    FontSize="11.5">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource DarkButton}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding OverrideFeather}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="#CA8A04" />
+                                                                <Setter Property="Background" Value="#252014" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="⚡ " VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="#94A3B8" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding OverrideFeather}" Value="True">
+                                                                        <Setter Property="Foreground" Value="#FACC15" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Text="Override" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
                                         </StackPanel>
                                     </Grid>
 
@@ -688,10 +776,134 @@
                            TextTrimming="CharacterEllipsis"
                            Margin="0,0,14,0" />
                 <Button Grid.Column="1"
-                        Content="Close to Tray"
+                        Content="{Binding CloseWindowButtonLabel}"
                         Click="CloseToTray_Click"
                         Style="{StaticResource DarkButton}" />
             </Grid>
         </StackPanel>
     </Border>
+
+        <!-- ================= IN-WINDOW SETTINGS POPUP MODAL ================= -->
+        <Grid Visibility="{Binding IsSettingsPopupOpen, Converter={StaticResource BoolToVis}}"
+              Background="#C405070B"
+              MouseLeftButtonDown="SettingsPopupBackdrop_MouseLeftButtonDown">
+            <Border Width="560"
+                    Background="#13171E"
+                    BorderBrush="#334155"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="20,18"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MouseLeftButtonDown="SettingsPopupCard_MouseLeftButtonDown">
+                <StackPanel>
+                    <!-- Popup Header -->
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="⚙ Application Settings"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="#F8FAFC"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Content="✕"
+                                Command="{Binding CloseSettingsPopupCommand}"
+                                Style="{StaticResource DarkButton}"
+                                Padding="9,3" />
+                    </Grid>
+
+                    <!-- Target Display Monitor Section -->
+                    <Border Background="#0B0E14"
+                            BorderBrush="#232B38"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="14,12"
+                            Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Target Display Monitor (Per-Monitor DPI V2)"
+                                       FontWeight="SemiBold"
+                                       Foreground="#F8FAFC"
+                                       Margin="0,0,0,8" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox Grid.Column="0"
+                                          ItemsSource="{Binding AvailableMonitors}"
+                                          SelectedItem="{Binding SelectedMonitor}"
+                                          DisplayMemberPath="Label"
+                                          Padding="8,5" />
+                                <Button Grid.Column="1"
+                                        Content="Refresh"
+                                        Command="{Binding RefreshMonitorsCommand}"
+                                        Style="{StaticResource DarkButton}"
+                                        Margin="8,0,0,0" />
+                            </Grid>
+                            <TextBlock Text="Switching displays automatically resizes the overlay and proportionally re-bakes the texture."
+                                       Style="{StaticResource SubLabel}"
+                                       Margin="0,7,0,0"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Startup & Close Behavior Section -->
+                    <Border Background="#0B0E14"
+                            BorderBrush="#232B38"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="14,12"
+                            Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="Startup &amp; Window Behavior"
+                                       FontWeight="SemiBold"
+                                       Foreground="#F8FAFC"
+                                       Margin="0,0,0,10" />
+
+                            <CheckBox Content="Start minimized to system tray"
+                                      IsChecked="{Binding StartMinimizedToTray}"
+                                      Foreground="#E2E8F0"
+                                      FontWeight="Medium" />
+                            <TextBlock Text="Launch silently into the system tray with the baked overlay active."
+                                       Style="{StaticResource SubLabel}"
+                                       Margin="22,2,0,12"
+                                       TextWrapping="Wrap" />
+
+                            <CheckBox Content="Minimize to system tray when closing window (X)"
+                                      IsChecked="{Binding MinimizeToTrayOnClose}"
+                                      Foreground="#E2E8F0"
+                                      FontWeight="Medium" />
+                            <TextBlock Text="When enabled, closing this window keeps the app running in the tray; when disabled, closing exits the app completely."
+                                       Style="{StaticResource SubLabel}"
+                                       Margin="22,2,0,0"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Popup Footer -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding ConfigPathText}"
+                                   Style="{StaticResource SubLabel}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="0,0,12,0" />
+                        <Button Grid.Column="1"
+                                Content="Done"
+                                Command="{Binding CloseSettingsPopupCommand}"
+                                Style="{StaticResource AccentButton}"
+                                Padding="18,6" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
 </Window>

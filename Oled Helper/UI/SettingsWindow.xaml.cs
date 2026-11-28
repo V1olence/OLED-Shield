@@ -78,10 +78,25 @@ public partial class SettingsWindow : Window
         Close();
     }
 
+    private void SettingsPopupBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _viewModel.IsSettingsPopupOpen = false;
+    }
+
+    private void SettingsPopupCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (!_viewModel.IsCapturingHotkey)
         {
+            if (e.Key == Key.Escape && _viewModel.IsSettingsPopupOpen)
+            {
+                _viewModel.IsSettingsPopupOpen = false;
+                e.Handled = true;
+            }
             return;
         }
 

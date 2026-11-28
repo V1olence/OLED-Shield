@@ -201,18 +201,27 @@ public static class Program
             var settingsWin = new SettingsWindow(vm);
             settingsWin.Show();
 
-            // Verify StartMinimizedToTray persistence
-            vm.StartMinimizedToTray = false;
-            if (configStore.Load().StartMinimizedToTray)
+            // Verify StartMinimizedToTray, MinimizeToTrayOnClose & in-window Settings popup state
+            vm.OpenSettingsPopupCommand.Execute(null);
+            if (!vm.IsSettingsPopupOpen)
             {
-                throw new InvalidOperationException("StartMinimizedToTray=false was not persisted to config.json.");
+                throw new InvalidOperationException("Settings popup failed to open.");
+            }
+            vm.StartMinimizedToTray = false;
+            vm.MinimizeToTrayOnClose = false;
+            AppConfig reloadedPrefs = configStore.Load();
+            if (reloadedPrefs.StartMinimizedToTray || reloadedPrefs.MinimizeToTrayOnClose)
+            {
+                throw new InvalidOperationException("Startup/close tray preferences were not persisted to config.json.");
             }
             vm.StartMinimizedToTray = true;
-            if (!configStore.Load().StartMinimizedToTray)
+            vm.MinimizeToTrayOnClose = true;
+            vm.CloseSettingsPopupCommand.Execute(null);
+            if (vm.IsSettingsPopupOpen || !configStore.Load().StartMinimizedToTray || !configStore.Load().MinimizeToTrayOnClose)
             {
-                throw new InvalidOperationException("StartMinimizedToTray=true was not persisted to config.json.");
+                throw new InvalidOperationException("Settings popup close or tray preference restore failed.");
             }
-            Console.WriteLine("[PASS] Startup Toggle Persistence: 'Start minimized to system tray' round-trip verified in config.json.");
+            Console.WriteLine("[PASS] Settings Popup & Tray Preferences: StartMinimizedToTray & MinimizeToTrayOnClose verified in config.json.");
 
             // Verify Live Layer Preview independence from Overlay Active + Custom Background load/unload lifecycle
             vm.IsOverlayEnabled = false; // Pause physical overlay!

@@ -257,6 +257,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
     }
 
     public string DimmingValueLabel => $"{DisplayDimmingPercent}%";
+    public string DimmingShortValueText => OverrideDimming ? $"{DisplayDimmingPercent}%" : $"G:{DisplayDimmingPercent}%";
     public string DimmingBadgeText => OverrideDimming ? $"⚡{DisplayDimmingPercent}%" : $"G:{DisplayDimmingPercent}%";
     public string DimmingPriorityStatusText => OverrideDimming ? "PRIORITY OVERRIDE" : $"Following Global ({DisplayDimmingPercent}%)";
 
@@ -335,6 +336,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
     }
 
     public string FeatherSizeLabel => $"{DisplayFeatherSizePx} px";
+    public string FeatherShortValueText => $"{ScaledEffectiveFeatherSizePx}px";
     public string FeatherStrengthLabel => $"{DisplayFeatherStrengthPercent}%";
     public string FeatherBadgeText => OverrideFeather ? $"⚡{ScaledEffectiveFeatherSizePx}px" : $"{ScaledEffectiveFeatherSizePx}px";
     public string FeatherPriorityStatusText => OverrideFeather ? "PRIORITY OVERRIDE" : "Following Global";
@@ -364,6 +366,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ScaledImageHeight));
         OnPropertyChanged(nameof(ImageDimensionsDisplay));
         OnPropertyChanged(nameof(ScaledEffectiveFeatherSizePx));
+        OnPropertyChanged(nameof(FeatherShortValueText));
         OnPropertyChanged(nameof(FeatherBadgeText));
     }
 
@@ -379,6 +382,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsInheritingGlobalDimming));
         OnPropertyChanged(nameof(DisplayDimmingPercent));
         OnPropertyChanged(nameof(DimmingValueLabel));
+        OnPropertyChanged(nameof(DimmingShortValueText));
         OnPropertyChanged(nameof(DimmingBadgeText));
         OnPropertyChanged(nameof(DimmingPriorityStatusText));
     }
@@ -391,6 +395,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ScaledEffectiveFeatherSizePx));
         OnPropertyChanged(nameof(DisplayFeatherStrengthPercent));
         OnPropertyChanged(nameof(FeatherSizeLabel));
+        OnPropertyChanged(nameof(FeatherShortValueText));
         OnPropertyChanged(nameof(FeatherStrengthLabel));
         OnPropertyChanged(nameof(FeatherBadgeText));
         OnPropertyChanged(nameof(FeatherPriorityStatusText));

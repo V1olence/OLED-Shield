@@ -18,6 +18,7 @@ public partial class App : Application
     private OverlayEngine? _overlayEngine;
     private TrayIconManager? _trayIconManager;
     private SettingsWindow? _settingsWindow;
+    private bool _isShuttingDown;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -85,6 +86,11 @@ public partial class App : Application
                 _overlayEngine.CancelEditMode();
             }
             _settingsWindow = null;
+
+            if (!_isShuttingDown && !_overlayEngine.Config.MinimizeToTrayOnClose)
+            {
+                ExitApplication();
+            }
         };
         _settingsWindow.Show();
         _settingsWindow.Activate();
@@ -92,6 +98,12 @@ public partial class App : Application
 
     private void ExitApplication()
     {
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        _isShuttingDown = true;
         _settingsWindow?.Close();
         Shutdown(0);
     }

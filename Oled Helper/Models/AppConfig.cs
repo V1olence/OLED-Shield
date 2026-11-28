@@ -15,6 +15,12 @@ public sealed class AppConfig
     public bool StartMinimizedToTray { get; set; } = true;
 
     /// <summary>
+    /// When true, closing the main Settings window (X button) minimizes/hides it to the system tray.
+    /// When false, closing the main Settings window exits the application completely.
+    /// </summary>
+    public bool MinimizeToTrayOnClose { get; set; } = true;
+
+    /// <summary>
     /// Optional path to a custom reference image (e.g., in-game HUD screenshot) displayed behind layers
     /// inside the Live Layer Preview window. Only decoded while the preview window is open.
     /// </summary>
