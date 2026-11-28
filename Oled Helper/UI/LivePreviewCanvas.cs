@@ -23,7 +23,6 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
     private static readonly Pen SelectedLayerPen;
     private static readonly Pen LockedSelectedLayerPen;
     private static readonly Pen UnselectedLayerPen;
-    private static readonly Pen FeatherGuidePen;
     private static readonly Brush TagBackgroundBrush;
 
     static LivePreviewCanvas()
@@ -54,17 +53,25 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
         };
         UnselectedLayerPen.Freeze();
 
-        FeatherGuidePen = new Pen(new SolidColorBrush(Color.FromArgb(95, 56, 189, 248)), 1.0)
-        {
-            DashStyle = DashStyles.Dot
-        };
-        FeatherGuidePen.Freeze();
-
         TagBackgroundBrush = new SolidColorBrush(Color.FromArgb(220, 11, 14, 20));
         TagBackgroundBrush.Freeze();
     }
 
+    private readonly record struct FeatheredProxyKey(
+        string Path,
+        DateTime LastWriteUtc,
+        int ScaledWidth,
+        int ScaledHeight,
+        int FeatherSizePx,
+        int FeatherStrengthBucket);
+
+    private readonly record struct FeatheredProxyEntry(
+        BitmapSource Bitmap,
+        double PadMonitorX,
+        double PadMonitorY);
+
     private readonly Dictionary<string, (DateTime LastWriteUtc, BitmapSource Bitmap)> _proxyThumbnailCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<FeatheredProxyKey, FeatheredProxyEntry> _featheredProxyCache = new();
     private string? _loadedBackgroundPath;
     private DateTime _loadedBackgroundWriteUtc;
     private BitmapSource? _loadedBackgroundBitmap;
@@ -244,7 +251,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
                 }
 
                 double effDim = layer.ResolveEffectiveDimming(globalDim);
-                (int lw, int lh, BitmapSource? thumb) = ResolveLayerProxy(layer);
+                (int lw, int lh, BitmapSource? thumb, string? resolvedPath, DateTime lastWriteUtc) = ResolveLayerProxy(layer);
                 Rect coreRect = new(
                     viewport.Left + (layer.OffsetX * scale),
                     viewport.Top + (layer.OffsetY * scale),
@@ -253,7 +260,6 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
 
                 int effSizePx = layer.ScaledEffectiveFeatherSizePx;
                 double effStrength = layer.ResolveEffectiveFeatherStrength(globalStrength);
-                double spreadScreenPx = effSizePx * scale;
 
                 if (effDim > 0.005)
                 {
@@ -263,45 +269,31 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
                         dc.PushClip(remainingClip);
                     }
 
-                    if (spreadScreenPx >= 1.0 && effStrength > 0.01)
+                    if (thumb is not null && resolvedPath is not null)
                     {
-                        const int bands = 6;
-                        for (int b = bands; b >= 1; b--)
-                        {
-                            double t0 = (b - 1.0) / bands;
-                            double t1 = (double)b / bands;
-                            double pad0 = t0 * spreadScreenPx;
-                            double pad1 = t1 * spreadScreenPx;
-                            double falloff = ComputePreviewFalloff((t0 + t1) * 0.5, effStrength);
-                            byte bandAlpha = (byte)Math.Clamp((int)Math.Round(effDim * falloff * 255.0), 0, 255);
-                            if (bandAlpha <= 1)
-                            {
-                                continue;
-                            }
+                        FeatheredProxyEntry feathered = ResolveFeatheredMaskProxy(
+                            resolvedPath,
+                            lastWriteUtc,
+                            thumb,
+                            lw,
+                            lh,
+                            effSizePx,
+                            effStrength);
 
-                            Rect outer = InflateRect(coreRect, pad1);
-                            Rect inner = InflateRect(coreRect, pad0);
-                            var ringGeom = new CombinedGeometry(
-                                GeometryCombineMode.Exclude,
-                                new RectangleGeometry(outer),
-                                new RectangleGeometry(inner));
+                        Rect drawRect = new(
+                            coreRect.Left - (feathered.PadMonitorX * scale),
+                            coreRect.Top - (feathered.PadMonitorY * scale),
+                            coreRect.Width + (feathered.PadMonitorX * 2.0 * scale),
+                            coreRect.Height + (feathered.PadMonitorY * 2.0 * scale));
 
-                            var bandBrush = new SolidColorBrush(Color.FromArgb(bandAlpha, 0, 0, 0));
-                            dc.DrawGeometry(bandBrush, null, ringGeom);
-                        }
-                    }
-
-                    byte coreAlpha = (byte)Math.Clamp((int)Math.Round(effDim * 255.0), 0, 255);
-                    var coreBrush = new SolidColorBrush(Color.FromArgb(coreAlpha, 0, 0, 0));
-
-                    if (thumb is not null)
-                    {
-                        dc.PushOpacityMask(new ImageBrush(thumb));
-                        dc.DrawRectangle(coreBrush, null, coreRect);
+                        dc.PushOpacity(effDim);
+                        dc.DrawImage(feathered.Bitmap, drawRect);
                         dc.Pop();
                     }
                     else
                     {
+                        byte coreAlpha = (byte)Math.Clamp((int)Math.Round(effDim * 255.0), 0, 255);
+                        var coreBrush = new SolidColorBrush(Color.FromArgb(coreAlpha, 0, 0, 0));
                         dc.DrawRectangle(coreBrush, null, coreRect);
                     }
 
@@ -314,7 +306,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
                 // Only occlude localized sub-regions via bounding rect so full-screen transparent PNG canvases
                 // (e.g., 3840x2160 top/bottom bar masks) never clip out underlying layers through their transparent center.
                 bool isFullScreenCanvas = lw >= (int)(monW * 0.90) && lh >= (int)(monH * 0.90);
-                if (!isFullScreenCanvas)
+                if (!isFullScreenCanvas && thumb is null)
                 {
                     var layerCoreGeom = new RectangleGeometry(coreRect);
                     occludedByUpperLayers = occludedByUpperLayers is null
@@ -332,7 +324,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
                 {
                     LayerItemViewModel layer = layers[i];
                     bool isSelected = ReferenceEquals(layer, _viewModel.SelectedEditLayer);
-                    (int lw, int lh, _) = ResolveLayerProxy(layer);
+                    (int lw, int lh, _, _, _) = ResolveLayerProxy(layer);
                     Rect rect = new(
                         viewport.Left + (layer.OffsetX * scale),
                         viewport.Top + (layer.OffsetY * scale),
@@ -341,11 +333,6 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
 
                     if (isSelected)
                     {
-                        int effSizePx = layer.ScaledEffectiveFeatherSizePx;
-                        if (effSizePx > 0)
-                        {
-                            dc.DrawRectangle(null, FeatherGuidePen, InflateRect(rect, effSizePx * scale));
-                        }
                         dc.DrawRectangle(null, layer.IsLocked ? LockedSelectedLayerPen : SelectedLayerPen, rect);
                         string tagPrefix = layer.IsLocked ? "🔒 " : string.Empty;
                         DrawCoordinateTag(dc, visibleViewport, rect, $"{tagPrefix}{layer.Name} ({layer.OffsetX}, {layer.OffsetY})");
@@ -786,14 +773,14 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
         return new Rect(left, top, w, h);
     }
 
-    private (int Width, int Height, BitmapSource? Thumbnail) ResolveLayerProxy(LayerItemViewModel layer)
+    private (int Width, int Height, BitmapSource? Thumbnail, string? ResolvedPath, DateTime LastWriteUtc) ResolveLayerProxy(LayerItemViewModel layer)
     {
         int scaledW = layer.ScaledImageWidth;
         int scaledH = layer.ScaledImageHeight;
 
         if (string.IsNullOrWhiteSpace(layer.PngFilePath))
         {
-            return (scaledW, scaledH, null);
+            return (scaledW, scaledH, null, null, default);
         }
 
         string path = _viewModel?.ResolveLayerFilePath(layer.PngFilePath) ?? layer.PngFilePath;
@@ -801,14 +788,14 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
         {
             if (!File.Exists(path))
             {
-                return (scaledW, scaledH, null);
+                return (scaledW, scaledH, null, null, default);
             }
 
             DateTime lastWriteUtc = File.GetLastWriteTimeUtc(path);
             if (_proxyThumbnailCache.TryGetValue(path, out (DateTime LastWriteUtc, BitmapSource Bitmap) cached) &&
                 cached.LastWriteUtc == lastWriteUtc)
             {
-                return (scaledW, scaledH, cached.Bitmap);
+                return (scaledW, scaledH, cached.Bitmap, path, lastWriteUtc);
             }
 
             byte[] bytes = File.ReadAllBytes(path);
@@ -817,19 +804,255 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.StreamSource = ms;
-            if (layer.ImageWidth > 384)
+            if (layer.ImageWidth >= layer.ImageHeight && layer.ImageWidth > 512)
             {
-                bmp.DecodePixelWidth = 384;
+                bmp.DecodePixelWidth = 512;
+            }
+            else if (layer.ImageHeight > 512)
+            {
+                bmp.DecodePixelHeight = 512;
             }
             bmp.EndInit();
             bmp.Freeze();
 
             _proxyThumbnailCache[path] = (lastWriteUtc, bmp);
-            return (scaledW, scaledH, bmp);
+            return (scaledW, scaledH, bmp, path, lastWriteUtc);
         }
         catch
         {
-            return (scaledW, scaledH, null);
+            return (scaledW, scaledH, null, null, default);
+        }
+    }
+
+    private FeatheredProxyEntry ResolveFeatheredMaskProxy(
+        string resolvedPath,
+        DateTime lastWriteUtc,
+        BitmapSource sourceThumb,
+        int scaledW,
+        int scaledH,
+        int featherSizePx,
+        double featherStrength)
+    {
+        int strengthBucket = Math.Clamp((int)Math.Round(featherStrength * 100.0), 0, 100);
+        int effectiveSize = strengthBucket <= 0 ? 0 : Math.Max(0, featherSizePx);
+        var key = new FeatheredProxyKey(resolvedPath, lastWriteUtc, scaledW, scaledH, effectiveSize, strengthBucket);
+
+        if (_featheredProxyCache.TryGetValue(key, out FeatheredProxyEntry cached))
+        {
+            return cached;
+        }
+
+        if (_featheredProxyCache.Count > 24)
+        {
+            _featheredProxyCache.Clear();
+        }
+
+        BitmapSource pbgra = sourceThumb.Format == PixelFormats.Pbgra32
+            ? sourceThumb
+            : new FormatConvertedBitmap(sourceThumb, PixelFormats.Pbgra32, null, 0);
+
+        int srcW = Math.Max(1, pbgra.PixelWidth);
+        int srcH = Math.Max(1, pbgra.PixelHeight);
+        int srcStride = srcW * 4;
+        byte[] srcBytes = new byte[srcStride * srcH];
+        pbgra.CopyPixels(srcBytes, srcStride, 0);
+
+        double proxyScaleX = srcW / (double)Math.Max(1, scaledW);
+        double proxyScaleY = srcH / (double)Math.Max(1, scaledH);
+        double uniformProxyScale = Math.Min(proxyScaleX, proxyScaleY);
+        double spreadProxyPx = effectiveSize * uniformProxyScale;
+
+        bool useFeather = spreadProxyPx >= 0.4 && featherStrength > 0.005;
+        int padPx = useFeather
+            ? Math.Clamp((int)Math.Ceiling(spreadProxyPx * 2.2) + 2, 1, 96)
+            : 0;
+
+        int dstW = srcW + (padPx * 2);
+        int dstH = srcH + (padPx * 2);
+        int pixelCount = dstW * dstH;
+
+        float[] coreAlpha = new float[pixelCount];
+        for (int y = 0; y < srcH; y++)
+        {
+            int srcRow = y * srcStride;
+            int dstRow = (y + padPx) * dstW + padPx;
+            for (int x = 0; x < srcW; x++)
+            {
+                coreAlpha[dstRow + x] = srcBytes[srcRow + (x * 4) + 3] / 255.0f;
+            }
+        }
+
+        byte[] outBytes = new byte[dstW * dstH * 4];
+
+        if (!useFeather)
+        {
+            for (int i = 0; i < pixelCount; i++)
+            {
+                outBytes[(i * 4) + 3] = (byte)Math.Clamp((int)Math.Round(coreAlpha[i] * 255.0f), 0, 255);
+            }
+        }
+        else
+        {
+            // Mirror DCompOverlayRenderer.DrawSingleLayerEffectGraph:
+            // Dilate -> GaussianBlur -> GammaTransfer -> SourceOver(core) directly on the mask's alpha silhouette.
+            int dilateRadius = Math.Clamp((int)Math.Round(spreadProxyPx * (0.12 + (0.30 * featherStrength))), 1, 24);
+            float[] dilated = new float[pixelCount];
+            float[] scratch = new float[pixelCount];
+            ApplySeparableDilate(coreAlpha, scratch, dilated, dstW, dstH, dilateRadius);
+
+            double sigma = Math.Max(0.6, spreadProxyPx / 2.5);
+            float[] blurred = ApplyGaussianApproxBlur(dilated, scratch, dstW, dstH, sigma);
+
+            double alphaAmplitude = 0.20 + (1.40 * featherStrength);
+            double alphaExponent = Math.Clamp(1.85 - (1.30 * featherStrength), 0.35, 2.20);
+
+            for (int i = 0; i < pixelCount; i++)
+            {
+                float c = coreAlpha[i];
+                double b = blurred[i];
+                double featherA = b > 0.0001
+                    ? Math.Clamp(alphaAmplitude * Math.Pow(b, alphaExponent), 0.0, 1.0)
+                    : 0.0;
+                double combined = Math.Clamp(c + (featherA * (1.0 - c)), 0.0, 1.0);
+                outBytes[(i * 4) + 3] = (byte)Math.Clamp((int)Math.Round(combined * 255.0), 0, 255);
+            }
+        }
+
+        BitmapSource resultBmp = BitmapSource.Create(
+            dstW,
+            dstH,
+            96.0,
+            96.0,
+            PixelFormats.Pbgra32,
+            null,
+            outBytes,
+            dstW * 4);
+        resultBmp.Freeze();
+
+        double padMonitorX = padPx > 0 ? padPx / Math.Max(0.0001, proxyScaleX) : 0.0;
+        double padMonitorY = padPx > 0 ? padPx / Math.Max(0.0001, proxyScaleY) : 0.0;
+        var entry = new FeatheredProxyEntry(resultBmp, padMonitorX, padMonitorY);
+        _featheredProxyCache[key] = entry;
+        return entry;
+    }
+
+    private static void ApplySeparableDilate(float[] src, float[] tmp, float[] dst, int w, int h, int radius)
+    {
+        if (radius <= 0)
+        {
+            Array.Copy(src, dst, src.Length);
+            return;
+        }
+
+        for (int y = 0; y < h; y++)
+        {
+            int row = y * w;
+            for (int x = 0; x < w; x++)
+            {
+                int x0 = Math.Max(0, x - radius);
+                int x1 = Math.Min(w - 1, x + radius);
+                float maxVal = 0f;
+                for (int k = x0; k <= x1; k++)
+                {
+                    float v = src[row + k];
+                    if (v > maxVal) maxVal = v;
+                }
+                tmp[row + x] = maxVal;
+            }
+        }
+
+        for (int y = 0; y < h; y++)
+        {
+            int y0 = Math.Max(0, y - radius);
+            int y1 = Math.Min(h - 1, y + radius);
+            int dstRow = y * w;
+            for (int x = 0; x < w; x++)
+            {
+                float maxVal = 0f;
+                for (int ky = y0; ky <= y1; ky++)
+                {
+                    float v = tmp[(ky * w) + x];
+                    if (v > maxVal) maxVal = v;
+                }
+                dst[dstRow + x] = maxVal;
+            }
+        }
+    }
+
+    private static float[] ApplyGaussianApproxBlur(float[] src, float[] tmp, int w, int h, double sigma)
+    {
+        double wIdeal = Math.Sqrt((12.0 * sigma * sigma / 3.0) + 1.0);
+        int wl = (int)Math.Floor(wIdeal);
+        if ((wl & 1) == 0) wl--;
+        wl = Math.Max(1, wl);
+        int wu = wl + 2;
+        double mIdeal = ((12.0 * sigma * sigma) - (3.0 * wl * wl) - (12.0 * wl) - 9.0) / ((-4.0 * wl) - 4.0);
+        int m = (int)Math.Round(mIdeal);
+
+        float[] curr = src;
+        float[] next = new float[src.Length];
+
+        for (int pass = 0; pass < 3; pass++)
+        {
+            int boxSize = pass < m ? wl : wu;
+            int radius = (boxSize - 1) / 2;
+            if (radius <= 0)
+            {
+                continue;
+            }
+
+            ApplyBoxBlurHorizontal(curr, tmp, w, h, radius);
+            ApplyBoxBlurVertical(tmp, next, w, h, radius);
+            (curr, next) = (next, curr);
+        }
+
+        return curr;
+    }
+
+    private static void ApplyBoxBlurHorizontal(float[] src, float[] dst, int w, int h, int radius)
+    {
+        float invWindow = 1.0f / ((radius * 2) + 1);
+        for (int y = 0; y < h; y++)
+        {
+            int row = y * w;
+            float sum = 0f;
+            int initEnd = Math.Min(w - 1, radius);
+            for (int x = 0; x <= initEnd; x++)
+            {
+                sum += src[row + x];
+            }
+
+            for (int x = 0; x < w; x++)
+            {
+                dst[row + x] = sum * invWindow;
+                int removeIdx = x - radius;
+                int addIdx = x + radius + 1;
+                if (removeIdx >= 0) sum -= src[row + removeIdx];
+                if (addIdx < w) sum += src[row + addIdx];
+            }
+        }
+    }
+
+    private static void ApplyBoxBlurVertical(float[] src, float[] dst, int w, int h, int radius)
+    {
+        float invWindow = 1.0f / ((radius * 2) + 1);
+        for (int x = 0; x < w; x++)
+        {
+            float sum = 0f;
+            int initEnd = Math.Min(h - 1, radius);
+            for (int y = 0; y <= initEnd; y++)
+            {
+                sum += src[(y * w) + x];
+            }
+
+            for (int y = 0; y < h; y++)
+            {
+                dst[(y * w) + x] = sum * invWindow;
+                int removeIdx = y - radius;
+                int addIdx = y + radius + 1;
+                if (removeIdx >= 0) sum -= src[(removeIdx * w) + x];
+                if (addIdx < h) sum += src[(addIdx * w) + x];
+            }
         }
     }
 
@@ -883,19 +1106,6 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
         return new Rect((dstW - w) * 0.5, (dstH - h) * 0.5, w, h);
     }
 
-    private static Rect InflateRect(Rect r, double pad) =>
-        new(r.Left - pad, r.Top - pad, Math.Max(1, r.Width + (pad * 2)), Math.Max(1, r.Height + (pad * 2)));
-
-    private static double ComputePreviewFalloff(double normDist, double strength)
-    {
-        if (normDist <= 0) return 1.0;
-        if (normDist >= 1) return 0.0;
-        double s = Math.Max(0.05, strength);
-        double exponent = 0.45 + ((1.0 - s) * 2.4);
-        double t = 1.0 - normDist;
-        return Math.Pow(t * t * (3.0 - (2.0 * t)), exponent);
-    }
-
     public void Dispose()
     {
         _draggingLayer = null;
@@ -903,5 +1113,6 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
         _loadedBackgroundBitmap = null;
         _loadedBackgroundPath = null;
         _proxyThumbnailCache.Clear();
+        _featheredProxyCache.Clear();
     }
 }
