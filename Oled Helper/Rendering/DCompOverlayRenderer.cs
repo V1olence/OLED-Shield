@@ -133,7 +133,11 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         BindSwapChainBackBufferToD2D();
     }
 
-    public IReadOnlyList<string> BakeProfileAndUnloadLayers(DimmingProfile profile, IMaskSource maskSource)
+    public IReadOnlyList<string> BakeProfileAndUnloadLayers(
+        DimmingProfile profile,
+        IMaskSource maskSource,
+        Func<string, string>? resolveMaskPath = null,
+        string? outputBakedPngPath = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(profile);
@@ -151,22 +155,35 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
 
         if (enabledLayers.Count == 0)
         {
-            DisposeAndNull(ref _bakedOverlayBitmap);
-            DisposeAndNull(ref _bakedD3DTexture);
+            ClearBakedOverlay();
             UnloadEditWorkspace();
+            if (!string.IsNullOrWhiteSpace(outputBakedPngPath))
+            {
+                try
+                {
+                    if (File.Exists(outputBakedPngPath))
+                    {
+                        File.Delete(outputBakedPngPath);
+                    }
+                }
+                catch
+                {
+                    // Best effort cleanup
+                }
+            }
             return warnings;
         }
 
         try
         {
             EnsureBakedTargetAllocated();
-            PreloadLayerBitmapsAndAnalyze(enabledLayers, maskSource, warnings);
+            PreloadLayerBitmapsAndAnalyze(enabledLayers, maskSource, resolveMaskPath, warnings);
 
             _d2dContext.Target = _bakedOverlayBitmap;
             _d2dContext.BeginDraw();
             _d2dContext.Clear(new Color4(0f, 0f, 0f, 0f));
 
-            ComposeLayersOntoCurrentTarget(profile, enabledLayers, maskSource, warnings);
+            ComposeLayersOntoCurrentTarget(profile, enabledLayers, maskSource, resolveMaskPath, warnings);
 
             Result hr = _d2dContext.EndDraw();
             _d2dContext.Target = _swapChainTargetBitmap;
@@ -177,6 +194,11 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
                 return warnings;
             }
             hr.CheckError();
+
+            if (!string.IsNullOrWhiteSpace(outputBakedPngPath) && _bakedOverlayBitmap is not null)
+            {
+                SaveBakedOverlayToPng(outputBakedPngPath, warnings);
+            }
         }
         finally
         {
@@ -192,10 +214,72 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         return warnings;
     }
 
+    public bool TryLoadBakedOverlayFromFile(string bakedPngPath, IMaskSource maskSource)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(maskSource);
+
+        if (!IsInitialized || _d2dContext is null || string.IsNullOrWhiteSpace(bakedPngPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            string fullPath = Path.GetFullPath(bakedPngPath);
+            if (!File.Exists(fullPath))
+            {
+                return false;
+            }
+
+            MaskImageInfo info = maskSource.InspectImage(fullPath);
+            if (info.Width != _width || info.Height != _height)
+            {
+                return false;
+            }
+
+            EnsureBakedTargetAllocated();
+            using ID2D1Bitmap1 loadedGpuBitmap = maskSource.LoadGpuBitmap(_d2dContext, fullPath, out _);
+
+            _d2dContext.Target = _bakedOverlayBitmap;
+            _d2dContext.BeginDraw();
+            _d2dContext.Clear(new Color4(0f, 0f, 0f, 0f));
+            var destRect = new Rect(0f, 0f, _width, _height);
+            _d2dContext.DrawBitmap(loadedGpuBitmap, destRect, 1f, InterpolationMode.NearestNeighbor, null, null);
+            Result hr = _d2dContext.EndDraw();
+            _d2dContext.Target = _swapChainTargetBitmap;
+
+            if (IsDeviceLost(hr))
+            {
+                HandleDeviceLost();
+                return false;
+            }
+
+            hr.CheckError();
+            UnloadEditWorkspace();
+            return true;
+        }
+        catch
+        {
+            if (_d2dContext is not null && _swapChainTargetBitmap is not null)
+            {
+                _d2dContext.Target = _swapChainTargetBitmap;
+            }
+            return false;
+        }
+    }
+
+    public void ClearBakedOverlay()
+    {
+        DisposeAndNull(ref _bakedOverlayBitmap);
+        DisposeAndNull(ref _bakedD3DTexture);
+    }
+
     public IReadOnlyList<string> RenderUnbakedEditPreview(
         DimmingProfile workingProfile,
         IMaskSource maskSource,
-        HoverRevealState hoverState)
+        HoverRevealState hoverState,
+        Func<string, string>? resolveMaskPath = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(workingProfile);
@@ -215,7 +299,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
 
         if (enabledLayers.Count > 0)
         {
-            PreloadLayerBitmapsAndAnalyze(enabledLayers, maskSource, warnings);
+            PreloadLayerBitmapsAndAnalyze(enabledLayers, maskSource, resolveMaskPath, warnings);
         }
 
         _d2dContext.Target = _swapChainTargetBitmap;
@@ -228,7 +312,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
 
         if (enabledLayers.Count > 0 && hoverMultiplier > 0.0001f)
         {
-            ComposeLayersOntoCurrentTarget(workingProfile, enabledLayers, maskSource, warnings, hoverMultiplier);
+            ComposeLayersOntoCurrentTarget(workingProfile, enabledLayers, maskSource, resolveMaskPath, warnings, hoverMultiplier);
         }
 
         Result endHr = _d2dContext.EndDraw();
@@ -326,10 +410,65 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
         }
     }
 
+    private void SaveBakedOverlayToPng(string outputPngPath, List<string> warnings)
+    {
+        if (_d2dDevice is null || _bakedOverlayBitmap is null || _width <= 0 || _height <= 0)
+        {
+            return;
+        }
+
+        try
+        {
+            string fullPath = Path.GetFullPath(outputPngPath);
+            string? dir = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            string tempPath = $"{fullPath}.tmp";
+            using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var wicFactory = new Vortice.WIC.IWICImagingFactory())
+            using (Vortice.WIC.IWICImagingFactory2 wicFactory2 = wicFactory.QueryInterface<Vortice.WIC.IWICImagingFactory2>())
+            using (Vortice.WIC.IWICImageEncoder imageEncoder = wicFactory2.CreateImageEncoder(_d2dDevice))
+            using (Vortice.WIC.IWICBitmapEncoder pngEncoder = wicFactory.CreateEncoder(Vortice.WIC.ContainerFormatGuids.Png))
+            {
+                pngEncoder.Initialize(fs, Vortice.WIC.BitmapEncoderCacheOption.NoCache);
+                using Vortice.WIC.IWICBitmapFrameEncode frame = pngEncoder.CreateNewFrame(out SharpGen.Runtime.Win32.IPropertyBag2? props);
+                using (props)
+                {
+                    frame.Initialize(props);
+                }
+
+                var imageParams = new Vortice.WIC.WICImageParameters
+                {
+                    PixelFormat = new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+                    DpiX = 96f,
+                    DpiY = 96f,
+                    Top = 0f,
+                    Left = 0f,
+                    PixelWidth = (uint)_width,
+                    PixelHeight = (uint)_height
+                };
+
+                imageEncoder.WriteFrame(_bakedOverlayBitmap, frame, ref imageParams);
+                frame.Commit();
+                pngEncoder.Commit();
+            }
+
+            File.Move(tempPath, fullPath, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            warnings.Add($"Failed to save baked_overlay.png: {ex.Message}");
+        }
+    }
+
     private void ComposeLayersOntoCurrentTarget(
         DimmingProfile profile,
         IReadOnlyList<MaskRegionLayer> enabledLayers,
         IMaskSource maskSource,
+        Func<string, string>? resolveMaskPath,
         List<string> warnings,
         float masterMultiplier = 1f)
     {
@@ -351,7 +490,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
                 continue;
             }
 
-            CachedGpuLayerBitmap? gpuLayer = GetOrLoadEditLayerBitmap(layer, maskSource, warnings);
+            CachedGpuLayerBitmap? gpuLayer = GetOrLoadEditLayerBitmap(layer, maskSource, resolveMaskPath, warnings);
             if (gpuLayer is null)
             {
                 continue;
@@ -588,17 +727,19 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
     private void PreloadLayerBitmapsAndAnalyze(
         IReadOnlyList<MaskRegionLayer> enabledLayers,
         IMaskSource maskSource,
+        Func<string, string>? resolveMaskPath,
         List<string> warnings)
     {
         foreach (MaskRegionLayer layer in enabledLayers)
         {
-            _ = GetOrLoadEditLayerBitmap(layer, maskSource, warnings, allowGpuHistogram: true);
+            _ = GetOrLoadEditLayerBitmap(layer, maskSource, resolveMaskPath, warnings, allowGpuHistogram: true);
         }
     }
 
     private CachedGpuLayerBitmap? GetOrLoadEditLayerBitmap(
         MaskRegionLayer layer,
         IMaskSource maskSource,
+        Func<string, string>? resolveMaskPath,
         List<string> warnings,
         bool allowGpuHistogram = false)
     {
@@ -609,7 +750,11 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
 
         try
         {
-            string fullPath = Path.GetFullPath(layer.PngFilePath);
+            string candidatePath = resolveMaskPath is not null
+                ? resolveMaskPath(layer.PngFilePath)
+                : layer.PngFilePath;
+
+            string fullPath = Path.GetFullPath(candidatePath);
             if (!File.Exists(fullPath))
             {
                 warnings.Add($"Layer '{layer.Name}': file not found ('{layer.PngFilePath}').");

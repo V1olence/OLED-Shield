@@ -78,7 +78,9 @@ public static class Program
     private static int RunSelfTest()
     {
         string tempRoot = Path.Combine(Path.GetTempPath(), $"OledHelper_SelfTest_{Guid.NewGuid():N}");
+        string externalAssetsDir = Path.Combine(Path.GetTempPath(), $"OledHelper_ExternalAssets_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
+        Directory.CreateDirectory(externalAssetsDir);
 
         try
         {
@@ -95,10 +97,10 @@ public static class Program
             Console.WriteLine($"[PASS] Monitor Discovery: {monitors.Count} display(s), Primary = {primary.DisplayLabel}");
 
             // 2. Generate per-region PNG mask assets + custom preview backdrop with zero CPU pixel loops
-            string taskbarPng = Path.Combine(tempRoot, "taskbar_alpha.png");
-            string minimapPng = Path.Combine(tempRoot, "minimap_alpha.png");
-            string lumPng = Path.Combine(tempRoot, "topbar_lum.png");
-            string customBgPng = Path.Combine(tempRoot, "hud_screenshot_bg.png");
+            string taskbarPng = Path.Combine(externalAssetsDir, "taskbar_alpha.png");
+            string minimapPng = Path.Combine(externalAssetsDir, "minimap_alpha.png");
+            string lumPng = Path.Combine(externalAssetsDir, "topbar_lum.png");
+            string customBgPng = Path.Combine(externalAssetsDir, "hud_screenshot_bg.png");
 
             SampleMaskGenerator.GenerateSolidBarMaskPng(taskbarPng, 640, 48, alpha: 0.90);
             SampleMaskGenerator.GenerateRoundedHudMaskPng(minimapPng, 160, 120, cornerRadius: 20);
@@ -114,14 +116,50 @@ public static class Program
             }
             Console.WriteLine("[PASS] WIC Header & GPU Asset Generation: Alpha & Luminance PNG layers verified with zero CPU pixel loops.");
 
-            // 3. Config Persistence (StartMinimizedToTray + PreviewBackgroundImagePath + Hierarchical Priority)
+            // 3. Legacy v3 config.json Migration + Per-Profile Folder Hierarchy & Strict Separation from Application Settings
+            string legacyRoot = Path.Combine(tempRoot, "_legacy_migration_test");
+            Directory.CreateDirectory(legacyRoot);
+            var legacyStore = new JsonConfigStore(legacyRoot);
+            var legacyCfg = new AppConfig
+            {
+                SchemaVersion = 3,
+                PreviewBackgroundImagePath = customBgPng,
+                Profiles =
+                [
+                    new DimmingProfile
+                    {
+                        Id = Guid.NewGuid(),
+                        Name = "Default Profile",
+                        TargetMonitorDeviceName = @"\\.\DISPLAY_QHD",
+                        GlobalDimmingStrength = 0.72,
+                        Layers = [new MaskRegionLayer { Name = "LegacyBar", PngFilePath = taskbarPng }]
+                    }
+                ]
+            };
+            legacyCfg.ActiveProfileId = legacyCfg.Profiles[0].Id;
+            legacyStore.Save(legacyCfg);
+
+            var migratedRepo = new FolderProfileRepository(legacyStore);
+            if (migratedRepo.CurrentConfig.TargetMonitorDeviceName != @"\\.\DISPLAY_QHD" ||
+                migratedRepo.CurrentConfig.Profiles is not null ||
+                !File.Exists(migratedRepo.GetProfileConfigPath("Default")) ||
+                !File.Exists(Path.Combine(migratedRepo.GetMasksDirectory("Default"), "taskbar_alpha.png")) ||
+                migratedRepo.GetActive().PreviewBackgroundImagePath != customBgPng)
+            {
+                throw new InvalidOperationException("Legacy v3 config.json migration to per-folder profile structure failed.");
+            }
+            Directory.Delete(legacyRoot, recursive: true);
+
             var configStore = new JsonConfigStore(tempRoot);
             AppConfig config = configStore.Load();
-            DimmingProfile profile = config.GetOrCreateActiveProfile();
-            profile.TargetMonitorDeviceName = @"\\.\DISPLAY_4K";
-            profile.GlobalDimmingStrength = 0.60;
-            profile.GlobalFeatherSizePx = 36;
-            profile.GlobalFeatherStrength = 0.55;
+            config.TargetMonitorDeviceName = @"\\.\DISPLAY_4K";
+            configStore.Save(config);
+
+            var repo = new FolderProfileRepository(configStore, config);
+            DimmingProfile defaultProfile = repo.GetActive();
+            defaultProfile.GlobalDimmingStrength = 0.60;
+            defaultProfile.GlobalFeatherSizePx = 36;
+            defaultProfile.GlobalFeatherStrength = 0.55;
 
             var inheritedLayer = new MaskRegionLayer
             {
@@ -159,10 +197,25 @@ public static class Program
                 ChannelMode = MaskChannelMode.Auto
             };
 
-            profile.Layers.AddRange([inheritedLayer, overriddenLayer, lumLayer]);
-            configStore.Save(config);
+            defaultProfile.Layers.AddRange([inheritedLayer, overriddenLayer, lumLayer]);
+            repo.SaveProfile(defaultProfile);
 
-            // 4. Native Win32 Click-Through Overlay + Two-State GPU Compositor + Multi-Monitor Auto-Rebake
+            // Verify masks were copied into {tempRoot}\Default\Masks\ with relative paths
+            string defaultProfileJsonPath = repo.GetProfileConfigPath("Default");
+            string defaultMasksDir = repo.GetMasksDirectory("Default");
+            string defaultBakedPngPath = repo.GetBakedOverlayPath("Default");
+
+            if (!File.Exists(defaultProfileJsonPath) || !Directory.Exists(defaultMasksDir))
+            {
+                throw new InvalidOperationException("Default profile directory or Masks subfolder was not created.");
+            }
+            if (Directory.GetFiles(defaultMasksDir, "*.png").Length != 3 ||
+                defaultProfile.Layers.Any(l => Path.IsPathRooted(l.PngFilePath) || !l.PngFilePath.StartsWith("Masks\\", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException("PNG masks were not imported with relative Masks\\ paths inside the profile folder.");
+            }
+
+            // 4. Native Win32 Click-Through Overlay + Two-State GPU Compositor + GPU baked_overlay.png write
             var multiMonitorStub = new MultiResolutionMonitorServiceStub();
             var overlayWindow = new Win32OverlayWindow(multiMonitorStub.GetMonitors()[0]);
             uint exStyle = overlayWindow.GetExtendedWindowStyles();
@@ -179,7 +232,6 @@ public static class Program
 
             var renderer = new DCompOverlayRenderer();
             var hotkeyService = new GlobalHotkeyService();
-            var repo = new SingleProfileRepositoryAdapter(configStore, configStore.Load());
 
             using var engine = new OverlayEngine(
                 Dispatcher.CurrentDispatcher,
@@ -192,16 +244,34 @@ public static class Program
 
             engine.Initialize();
             int initialBakeGen = engine.BakeGeneration;
-            if (!engine.HasBakedTexture || engine.LoadedEditLayerBitmapCount != 0)
+            if (!engine.HasBakedTexture || engine.LoadedEditLayerBitmapCount != 0 || !File.Exists(defaultBakedPngPath))
             {
-                throw new InvalidOperationException("Initial Baked Runtime state invalid.");
+                throw new InvalidOperationException("Initial Baked Runtime state or Default\\baked_overlay.png missing.");
             }
+
+            // Verify strict JSON isolation between config.json (App Settings) and Default\profile.json (Profile only)
+            string appConfigRaw = File.ReadAllText(configStore.ConfigFilePath);
+            string profileRaw = File.ReadAllText(defaultProfileJsonPath);
+            if (profileRaw.Contains("targetMonitorDeviceName", StringComparison.OrdinalIgnoreCase) ||
+                profileRaw.Contains("startMinimizedToTray", StringComparison.OrdinalIgnoreCase) ||
+                profileRaw.Contains("minimizeToTrayOnClose", StringComparison.OrdinalIgnoreCase) ||
+                profileRaw.Contains("toggleOverlayHotkey", StringComparison.OrdinalIgnoreCase) ||
+                profileRaw.Contains("isOverlayEnabled", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("profile.json leaked Application Settings fields!");
+            }
+            if (appConfigRaw.Contains("globalDimmingStrength", StringComparison.OrdinalIgnoreCase) ||
+                appConfigRaw.Contains("\"layers\"", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Root config.json leaked profile-specific layer fields!");
+            }
+            Console.WriteLine("[PASS] Per-Profile Folder Structure & Strict App Settings Isolation: profile.json, Masks\\, and baked_overlay.png verified.");
 
             var vm = new SettingsViewModel(engine, multiMonitorStub, maskSource, configStore);
             var settingsWin = new SettingsWindow(vm);
             settingsWin.Show();
 
-            // Verify StartMinimizedToTray, MinimizeToTrayOnClose & in-window Settings popup state
+            // Verify Application Settings popup preferences
             vm.OpenSettingsPopupCommand.Execute(null);
             if (!vm.IsSettingsPopupOpen)
             {
@@ -214,16 +284,107 @@ public static class Program
             {
                 throw new InvalidOperationException("Startup/close tray preferences were not persisted to config.json.");
             }
+            vm.CloseSettingsPopupCommand.Execute(null);
+
+            // 5. Multi-Profile Create -> Edit -> Bake -> Fast Switch via baked_overlay.png -> Rename -> Delete
+            string gamingBoxPng = Path.Combine(externalAssetsDir, "gaming_hud_box.png");
+            SampleMaskGenerator.GenerateSolidBarMaskPng(gamingBoxPng, 300, 300, alpha: 1.0);
+
+            vm.OpenCreateProfilePopupCommand.Execute(null);
+            vm.ProposedProfileName = "Gaming";
+            vm.CopyLayersFromCurrentProfile = false;
+            vm.ConfirmProfilePopupCommand.Execute(null);
+
+            if (vm.ActiveProfileName != "Gaming" || !Directory.Exists(repo.GetProfileDirectory("Gaming")))
+            {
+                throw new InvalidOperationException("Failed to create and activate 'Gaming' profile folder.");
+            }
+
+            // Bake a distinct 42% solid square at (0,0) in Gaming profile
+            DimmingProfile gamingEdit = engine.EnterEditMode();
+            gamingEdit.GlobalDimmingStrength = 0.42;
+            gamingEdit.GlobalFeatherSizePx = 0;
+            gamingEdit.GlobalFeatherStrength = 0.0;
+            gamingEdit.Layers.Add(new MaskRegionLayer
+            {
+                Name = "Gaming Box",
+                PngFilePath = repo.ImportMaskIntoProfile("Gaming", gamingBoxPng),
+                IsEnabled = true,
+                OffsetX = 0,
+                OffsetY = 0,
+                ReferenceMonitorWidth = 3840,
+                ReferenceMonitorHeight = 2160
+            });
+            engine.BakeAndExitEditMode();
+
+            string gamingBakedPath = repo.GetBakedOverlayPath("Gaming");
+            if (!File.Exists(gamingBakedPath) || !File.Exists(Path.Combine(repo.GetMasksDirectory("Gaming"), "gaming_hud_box.png")))
+            {
+                throw new InvalidOperationException("Gaming profile did not persist baked_overlay.png or Masks\\gaming_hud_box.png.");
+            }
+            (_, _, _, float aGamingInitial) = renderer.ReadBakedPixelForSelfTest(40, 40);
+            if (MathF.Abs(aGamingInitial - 0.42f) > 0.02f)
+            {
+                throw new InvalidOperationException($"Gaming baked pixel mismatch: expected ~0.42, got {aGamingInitial:F3}.");
+            }
+
+            // Switch Gaming -> Default -> Gaming and verify fast baked_overlay.png GPU upload (0 re-bakes) + untouched Application Settings!
+            int bakeGenBeforeFastSwitch = engine.BakeGeneration;
+            int directLoadsBeforeFastSwitch = engine.DirectBakedFileLoadCount;
+
+            vm.SelectedProfileName = "Default";
+            if (vm.ActiveProfileName != "Default" ||
+                engine.BakeGeneration != bakeGenBeforeFastSwitch ||
+                engine.DirectBakedFileLoadCount != directLoadsBeforeFastSwitch + 1 ||
+                engine.LoadedEditLayerBitmapCount != 0)
+            {
+                throw new InvalidOperationException("Switching to 'Default' did not use fast baked_overlay.png GPU load.");
+            }
+
+            vm.SelectedProfileName = "Gaming";
+            (_, _, _, float aGamingReloaded) = renderer.ReadBakedPixelForSelfTest(40, 40);
+            if (engine.BakeGeneration != bakeGenBeforeFastSwitch ||
+                engine.DirectBakedFileLoadCount != directLoadsBeforeFastSwitch + 2 ||
+                MathF.Abs(aGamingReloaded - 0.42f) > 0.02f)
+            {
+                throw new InvalidOperationException($"Fast-loaded Gaming baked_overlay.png pixel mismatch: got {aGamingReloaded:F3}.");
+            }
+
+            // Confirm Application Settings were 100% untouched across profile switches
+            AppConfig afterSwitchCfg = configStore.Load();
+            if (afterSwitchCfg.StartMinimizedToTray ||
+                afterSwitchCfg.MinimizeToTrayOnClose ||
+                afterSwitchCfg.TargetMonitorDeviceName != @"\\.\DISPLAY_4K" ||
+                afterSwitchCfg.ActiveProfileName != "Gaming")
+            {
+                throw new InvalidOperationException("Profile switching unexpectedly mutated Application Settings!");
+            }
+
+            // Rename Gaming -> Cinema and verify directory move + relative Masks\ validity
+            vm.OpenRenameProfilePopupCommand.Execute(null);
+            vm.ProposedProfileName = "Cinema";
+            vm.ConfirmProfilePopupCommand.Execute(null);
+            if (vm.ActiveProfileName != "Cinema" ||
+                Directory.Exists(repo.GetProfileDirectory("Gaming")) ||
+                !File.Exists(repo.GetBakedOverlayPath("Cinema")) ||
+                !File.Exists(Path.Combine(repo.GetMasksDirectory("Cinema"), "gaming_hud_box.png")))
+            {
+                throw new InvalidOperationException("Renaming profile 'Gaming' -> 'Cinema' failed to move folder contents cleanly.");
+            }
+
+            // Delete Cinema and verify fallback to Default
+            vm.OpenDeleteProfilePopupCommand.Execute(null);
+            vm.ConfirmProfilePopupCommand.Execute(null);
+            if (vm.ActiveProfileName != "Default" || Directory.Exists(repo.GetProfileDirectory("Cinema")))
+            {
+                throw new InvalidOperationException("Deleting profile 'Cinema' failed or did not fall back to 'Default'.");
+            }
+            Console.WriteLine("[PASS] Multi-Profile Lifecycle: Create, Bake to PNG, Fast Switch (0 Rebakes), Rename, Delete & App Settings Immutability verified.");
+
             vm.StartMinimizedToTray = true;
             vm.MinimizeToTrayOnClose = true;
-            vm.CloseSettingsPopupCommand.Execute(null);
-            if (vm.IsSettingsPopupOpen || !configStore.Load().StartMinimizedToTray || !configStore.Load().MinimizeToTrayOnClose)
-            {
-                throw new InvalidOperationException("Settings popup close or tray preference restore failed.");
-            }
-            Console.WriteLine("[PASS] Settings Popup & Tray Preferences: StartMinimizedToTray & MinimizeToTrayOnClose verified in config.json.");
 
-            // Verify Live Layer Preview independence from Overlay Active + Custom Background load/unload lifecycle
+            // 6. Verify Live Layer Preview independence from Overlay Active + Per-Profile Custom Background lifecycle
             vm.IsOverlayEnabled = false; // Pause physical overlay!
             vm.SetPreviewBackgroundPath(customBgPng);
             settingsWin.ToggleLivePreviewWindow();
@@ -232,7 +393,6 @@ public static class Program
                 ?? throw new InvalidOperationException("LivePreviewWindow did not open.");
             previewWin.UpdateLayout();
 
-            // Force synchronous WPF layout/render pass on preview canvas
             previewWin.Canvas.Measure(new System.Windows.Size(600, 340));
             previewWin.Canvas.Arrange(new System.Windows.Rect(0, 0, 600, 340));
             previewWin.UpdateLayout();
@@ -252,19 +412,20 @@ public static class Program
             {
                 throw new InvalidOperationException("Custom background bitmap was NOT disposed when LivePreviewWindow closed.");
             }
-            if (!string.Equals(configStore.Load().PreviewBackgroundImagePath, customBgPng, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(repo.GetActive().PreviewBackgroundImagePath, customBgPng, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("PreviewBackgroundImagePath was not persisted in config.json after closing preview.");
+                throw new InvalidOperationException("PreviewBackgroundImagePath was not persisted in profile.json after closing preview.");
             }
             vm.ClearPreviewBackgroundCommand.Execute(null);
-            if (configStore.Load().PreviewBackgroundImagePath is not null)
+            if (repo.GetActive().PreviewBackgroundImagePath is not null)
             {
-                throw new InvalidOperationException("ClearPreviewBackgroundCommand did not clear path in config.json.");
+                throw new InvalidOperationException("ClearPreviewBackgroundCommand did not clear path in profile.json.");
             }
-            Console.WriteLine("[PASS] Independent Live Preview & Custom Background: Rendered 3 layers while Overlay Active=OFF, persisted path, and unloaded bitmap on window close.");
+            Console.WriteLine("[PASS] Independent Live Preview & Per-Profile Background: Rendered 3 relative Masks\\ layers while Overlay=OFF.");
 
-            // Verify Monitor Switch -> Proportional Scaling (4K -> QHD -> 4K) + Automatic Re-Bake + Immediate Temp Buffer Unload
+            // 7. Verify Monitor Switch -> Proportional Scaling (4K -> QHD -> 4K) + Automatic Re-Bake of baked_overlay.png
             vm.IsOverlayEnabled = true;
+            int bakeGenBeforeMonSwitch = engine.BakeGeneration;
             MonitorChoice qhdChoice = vm.AvailableMonitors.First(m => m.DeviceName == @"\\.\DISPLAY_QHD");
             vm.SelectedMonitor = qhdChoice;
 
@@ -272,25 +433,23 @@ public static class Program
             {
                 throw new InvalidOperationException("Overlay window did not resize to QHD (2560x1440) monitor bounds.");
             }
-            if (engine.BakeGeneration <= initialBakeGen || !engine.HasBakedTexture || engine.LoadedEditLayerBitmapCount != 0)
+            if (engine.BakeGeneration <= bakeGenBeforeMonSwitch || !engine.HasBakedTexture || engine.LoadedEditLayerBitmapCount != 0)
             {
-                throw new InvalidOperationException("Switching monitors in Baked Runtime State did not auto-rebake or failed to unload temp layer bitmaps.");
+                throw new InvalidOperationException("Switching monitors in Baked Runtime State did not auto-rebake baked_overlay.png.");
             }
-            // Check proportional coordinate scaling: 3120 * (2560/3840) = 2080, 1460 * (1440/2160) = 973
             LayerItemViewModel minimapSummary = vm.BakedSummaryLayers.First(l => l.Name == "Minimap");
             if (minimapSummary.OffsetX != 2080 || minimapSummary.OffsetY != 973)
             {
                 throw new InvalidOperationException($"Expected scaled QHD Minimap coords (2080, 973), got ({minimapSummary.OffsetX}, {minimapSummary.OffsetY}).");
             }
 
-            // Switch back to 4K and verify zero cumulative rounding drift -> exact (3120, 1460)
             MonitorChoice uhdChoice = vm.AvailableMonitors.First(m => m.DeviceName == @"\\.\DISPLAY_4K");
             vm.SelectedMonitor = uhdChoice;
             if (minimapSummary.OffsetX != 3120 || minimapSummary.OffsetY != 1460 || engine.LoadedEditLayerBitmapCount != 0)
             {
                 throw new InvalidOperationException("Switching back to 4K had coordinate drift or leaked temp layer buffers.");
             }
-            Console.WriteLine("[PASS] Monitor Switch Auto-Rebake & Proportional Scaling: 4K -> QHD (2080, 973) -> 4K (3120, 1460) rebaked cleanly with 0 retained source buffers.");
+            Console.WriteLine("[PASS] Monitor Switch Auto-Rebake & Proportional Scaling: 4K -> QHD (2080, 973) -> 4K (3120, 1460) updated baked_overlay.png cleanly.");
 
             // Verify Edit Mode -> Bake auto-closes Live Preview Window and unloads all edit layer bitmaps
             settingsWin.ToggleLivePreviewWindow();
@@ -301,8 +460,8 @@ public static class Program
                 throw new InvalidOperationException("Bake failed to auto-close LivePreviewWindow or unload edit buffers.");
             }
 
-            // 5. Hardware GPU Pixel Verification: Superimposed layers MUST NOT blend — topmost layer (index 0) strictly wins!
-            string solidBoxPng = Path.Combine(tempRoot, "solid_box_100.png");
+            // 8. Hardware GPU Pixel Verification: Superimposed layers MUST NOT blend — topmost layer (index 0) strictly wins!
+            string solidBoxPng = Path.Combine(externalAssetsDir, "solid_box_100.png");
             SampleMaskGenerator.GenerateSolidBarMaskPng(solidBoxPng, 200, 200, alpha: 1.0);
 
             var overlapProfile = new DimmingProfile
@@ -313,7 +472,6 @@ public static class Program
                 GlobalFeatherStrength = 0.0,
                 Layers =
                 [
-                    // Index 0 = TOPMOST layer (35% dimming at 50..250, 50..250)
                     new MaskRegionLayer
                     {
                         Name = "Top Layer 35%",
@@ -326,7 +484,6 @@ public static class Program
                         OverrideDimming = true,
                         DimmingStrength = 0.35
                     },
-                    // Index 1 = BOTTOM layer (80% dimming at 0..200, 0..200)
                     new MaskRegionLayer
                     {
                         Name = "Bottom Layer 80%",
@@ -344,9 +501,7 @@ public static class Program
 
             renderer.BakeProfileAndUnloadLayers(overlapProfile, maskSource);
 
-            // Sample bottom-only pixel (20, 20) -> must be 0.80
-            (float rBot, float gBot, float bBot, float aBot) = renderer.ReadBakedPixelForSelfTest(20, 20);
-            // Sample superimposed pixel (100, 100) -> must be strictly Top Layer 0.35 (NOT blended 0.87, NOT bottom 0.80!)
+            (_, _, _, float aBot) = renderer.ReadBakedPixelForSelfTest(20, 20);
             (float rTop, float gTop, float bTop, float aTop) = renderer.ReadBakedPixelForSelfTest(100, 100);
 
             if (MathF.Abs(rTop) > 1e-4f || MathF.Abs(gTop) > 1e-4f || MathF.Abs(bTop) > 1e-4f ||
@@ -357,7 +512,6 @@ public static class Program
                     $"Superimposed non-blending check failed: BottomOnlyA={aBot:F3} (expected 0.800), OverlapA={aTop:F3} (expected 0.350).");
             }
 
-            // Also verify 0% Top Layer cutout over 80% Bottom Layer -> Overlap pixel must be 0.00!
             overlapProfile.Layers[0].DimmingStrength = 0.0;
             renderer.BakeProfileAndUnloadLayers(overlapProfile, maskSource);
             (_, _, _, float aCutout) = renderer.ReadBakedPixelForSelfTest(100, 100);
@@ -367,10 +521,8 @@ public static class Program
             }
             Console.WriteLine($"[PASS] Non-Blending Superimposed Layers (GPU Readback): Bottom={aBot:F2}, Overlap(35% over 80%)={aTop:F2}, Overlap(0% over 80%)={aCutout:F2}.");
 
-            // 6. Verify Opaque Alpha=255 Black-on-White mask (GPU Histogram Auto -> LuminanceBlackDims) + Feathered Alpha=255 mask
-            string opaqueBlackOnWhitePng = Path.Combine(tempRoot, "opaque_alpha255_black_bars.png");
-            SampleMaskGenerator.GenerateGrayscaleLuminanceSamplePng(opaqueBlackOnWhitePng, 320, 180);
-            // Generate a white-background black-bar opaque 32bpp BGRA image (Alpha=255 everywhere)
+            // 9. Verify Opaque Alpha=255 Black-on-White mask (GPU Histogram Auto -> LuminanceBlackDims)
+            string opaqueBlackOnWhitePng = Path.Combine(externalAssetsDir, "opaque_alpha255_black_bars.png");
             var opaqueVisual = new System.Windows.Media.DrawingVisual();
             using (System.Windows.Media.DrawingContext dc = opaqueVisual.RenderOpen())
             {
@@ -419,7 +571,7 @@ public static class Program
             Console.WriteLine($"[PASS] Opaque Alpha=255 GPU Histogram Auto-Detection (Feathered 36px): TopBarA={aOpaqueBar:F2}, UntouchedCenterA={aOpaqueCenter:F2}.");
 
             settingsWin.Close();
-            Console.WriteLine($"[PASS] Full Two-State Pipeline Verified (scRGB Active = {engine.IsHdrColorSpaceActive}).");
+            Console.WriteLine($"[PASS] Full Multi-Profile & Two-State Pipeline Verified (scRGB Active = {engine.IsHdrColorSpaceActive}).");
 
             return 0;
         }
@@ -431,6 +583,7 @@ public static class Program
         finally
         {
             try { Directory.Delete(tempRoot, recursive: true); } catch { /* Best effort */ }
+            try { Directory.Delete(externalAssetsDir, recursive: true); } catch { /* Best effort */ }
         }
     }
 }

@@ -374,7 +374,8 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
 
         try
         {
-            string fullPath = Path.GetFullPath(bgPath);
+            string resolvedBg = _viewModel?.ResolveLayerFilePath(bgPath) ?? bgPath;
+            string fullPath = Path.GetFullPath(resolvedBg);
             if (!File.Exists(fullPath))
             {
                 _loadedBackgroundBitmap = null;
@@ -448,7 +449,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable
             return (scaledW, scaledH, null);
         }
 
-        string path = layer.PngFilePath;
+        string path = _viewModel?.ResolveLayerFilePath(layer.PngFilePath) ?? layer.PngFilePath;
         try
         {
             if (!File.Exists(path))

@@ -17,6 +17,7 @@ public sealed class TrayIconManager : IDisposable
     private readonly Action _exitApplicationAction;
     private readonly TaskbarIcon _taskbarIcon;
     private readonly MenuItem _toggleMenuItem;
+    private readonly MenuItem _profilesSubMenu;
     private readonly MenuItem _rebakeMenuItem;
     private readonly ImageSource _activeIconSource;
     private readonly ImageSource _pausedIconSource;
@@ -37,6 +38,8 @@ public sealed class TrayIconManager : IDisposable
         _toggleMenuItem = new MenuItem { FontWeight = FontWeights.SemiBold };
         _toggleMenuItem.Click += (_, _) => _engine.ToggleOverlay();
 
+        _profilesSubMenu = new MenuItem { Header = "Profiles" };
+
         _rebakeMenuItem = new MenuItem { Header = "Re-bake Saved Layers" };
         _rebakeMenuItem.Click += (_, _) => _engine.RebakeSavedProfile();
 
@@ -53,6 +56,7 @@ public sealed class TrayIconManager : IDisposable
         }
 
         contextMenu.Items.Add(_toggleMenuItem);
+        contextMenu.Items.Add(_profilesSubMenu);
         contextMenu.Items.Add(_rebakeMenuItem);
         contextMenu.Items.Add(settingsMenuItem);
         contextMenu.Items.Add(new Separator());
@@ -66,10 +70,12 @@ public sealed class TrayIconManager : IDisposable
         _taskbarIcon.TrayMouseDoubleClick += (_, _) => _openSettingsAction();
 
         _engine.StateChanged += OnEngineStateChanged;
+        _engine.ProfileRepository.ProfilesChanged += OnProfilesChanged;
         RefreshTrayState();
     }
 
     private void OnEngineStateChanged(object? sender, EventArgs e) => RefreshTrayState();
+    private void OnProfilesChanged(object? sender, EventArgs e) => RefreshTrayState();
 
     public void RefreshTrayState()
     {
@@ -87,7 +93,32 @@ public sealed class TrayIconManager : IDisposable
             ? string.Empty
             : _engine.Config.ToggleOverlayHotkey.ToDisplayString();
 
+        _profilesSubMenu.Header = $"Profile: {_engine.ActiveProfile.Name}";
+        _profilesSubMenu.IsEnabled = !_engine.IsEditMode;
+        RebuildProfilesSubMenu();
+
         _rebakeMenuItem.IsEnabled = !_engine.IsEditMode && _engine.ActiveProfile.Layers.Count > 0;
+    }
+
+    private void RebuildProfilesSubMenu()
+    {
+        _profilesSubMenu.Items.Clear();
+        IReadOnlyList<string> profileNames = _engine.ProfileRepository.GetProfileNames();
+        string activeName = _engine.ActiveProfile.Name;
+
+        foreach (string profileName in profileNames)
+        {
+            string capturedName = profileName;
+            var item = new MenuItem
+            {
+                Header = capturedName,
+                IsCheckable = true,
+                IsChecked = string.Equals(capturedName, activeName, StringComparison.OrdinalIgnoreCase),
+                IsEnabled = !_engine.IsEditMode
+            };
+            item.Click += (_, _) => _engine.ProfileRepository.SetActiveProfile(capturedName);
+            _profilesSubMenu.Items.Add(item);
+        }
     }
 
     private static string TruncateTooltip(string text) =>
@@ -131,6 +162,7 @@ public sealed class TrayIconManager : IDisposable
 
         _disposed = true;
         _engine.StateChanged -= OnEngineStateChanged;
+        _engine.ProfileRepository.ProfilesChanged -= OnProfilesChanged;
         _taskbarIcon.Dispose();
     }
 }

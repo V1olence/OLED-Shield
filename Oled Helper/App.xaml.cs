@@ -13,6 +13,7 @@ namespace OledHelper;
 public partial class App : Application
 {
     private IConfigStore? _configStore;
+    private IProfileRepository? _profileRepository;
     private IDisplayMonitorService? _monitorService;
     private IMaskSource? _maskSource;
     private OverlayEngine? _overlayEngine;
@@ -26,11 +27,10 @@ public partial class App : Application
 
         _configStore = new JsonConfigStore();
         AppConfig config = _configStore.Load();
-        var profileRepository = new SingleProfileRepositoryAdapter(_configStore, config);
+        _profileRepository = new FolderProfileRepository(_configStore, config);
 
         _monitorService = new DisplayMonitorService();
-        DimmingProfile activeProfile = profileRepository.GetActive();
-        MonitorDescriptor targetMonitor = _monitorService.ResolveTargetMonitor(activeProfile.TargetMonitorDeviceName);
+        MonitorDescriptor targetMonitor = _monitorService.ResolveTargetMonitor(_profileRepository.CurrentConfig.TargetMonitorDeviceName);
 
         _maskSource = new WicMaskSource();
         var hotkeyService = new GlobalHotkeyService();
@@ -41,7 +41,7 @@ public partial class App : Application
             Dispatcher,
             _monitorService,
             _maskSource,
-            profileRepository,
+            _profileRepository,
             overlayWindow,
             renderer,
             hotkeyService);
@@ -54,7 +54,7 @@ public partial class App : Application
             ExitApplication);
 
         bool forceSettings = e.Args.Contains("--settings", StringComparer.OrdinalIgnoreCase);
-        if (!config.StartMinimizedToTray || forceSettings)
+        if (!_profileRepository.CurrentConfig.StartMinimizedToTray || forceSettings)
         {
             OpenSettingsWindow();
         }

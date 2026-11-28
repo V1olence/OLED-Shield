@@ -3,12 +3,12 @@ using OledHelper.Models;
 namespace OledHelper.Abstractions;
 
 /// <summary>
-/// Persists application configuration to local JSON storage.
+/// Persists global Application Settings to %LocalAppData%\OledHelper\config.json.
 /// </summary>
 public interface IConfigStore
 {
+    string RootDirectory { get; }
     string ConfigFilePath { get; }
-    string DefaultMasksDirectory { get; }
 
     AppConfig Load();
     void Save(AppConfig config);

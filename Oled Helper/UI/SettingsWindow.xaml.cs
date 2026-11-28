@@ -88,10 +88,35 @@ public partial class SettingsWindow : Window
         e.Handled = true;
     }
 
+    private void ProfilePopupBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _viewModel.IsProfilePopupOpen = false;
+    }
+
+    private void ProfilePopupCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (!_viewModel.IsCapturingHotkey)
         {
+            if (_viewModel.IsProfilePopupOpen)
+            {
+                if (e.Key == Key.Escape)
+                {
+                    _viewModel.IsProfilePopupOpen = false;
+                    e.Handled = true;
+                }
+                else if (e.Key == Key.Enter)
+                {
+                    _viewModel.ConfirmProfilePopup();
+                    e.Handled = true;
+                }
+                return;
+            }
+
             if (e.Key == Key.Escape && _viewModel.IsSettingsPopupOpen)
             {
                 _viewModel.IsSettingsPopupOpen = false;

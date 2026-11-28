@@ -25,16 +25,35 @@ public interface IOverlayRenderer : IDisposable
 
     /// <summary>
     /// Loads/updates per-layer GPU bitmaps, flattens all enabled layers + outward GPU feathering into a single
-    /// <c>DXGI_FORMAT_R16G16B16A16_FLOAT</c> texture, unloads all individual layer bitmaps and Direct2D effects,
-    /// and presents if visible.
+    /// <c>DXGI_FORMAT_R16G16B16A16_FLOAT</c> texture, optionally writes <c>baked_overlay.png</c> directly from GPU,
+    /// and unloads all individual layer bitmaps and Direct2D effects.
     /// </summary>
-    IReadOnlyList<string> BakeProfileAndUnloadLayers(DimmingProfile profile, IMaskSource maskSource);
+    IReadOnlyList<string> BakeProfileAndUnloadLayers(
+        DimmingProfile profile,
+        IMaskSource maskSource,
+        Func<string, string>? resolveMaskPath = null,
+        string? outputBakedPngPath = null);
+
+    /// <summary>
+    /// Fast-path profile load: uploads a pre-baked <c>baked_overlay.png</c> directly into the single GPU texture
+    /// without loading any individual layer masks. Returns false if missing or dimensions differ from swap chain.
+    /// </summary>
+    bool TryLoadBakedOverlayFromFile(string bakedPngPath, IMaskSource maskSource);
+
+    /// <summary>
+    /// Releases the current baked GPU texture when switching to an empty profile with zero enabled layers.
+    /// </summary>
+    void ClearBakedOverlay();
 
     /// <summary>
     /// Renders an unbaked Edit Mode preview directly to the swap chain using cached GPU layer bitmaps
     /// without overwriting the previously baked texture.
     /// </summary>
-    IReadOnlyList<string> RenderUnbakedEditPreview(DimmingProfile workingProfile, IMaskSource maskSource, HoverRevealState hoverState);
+    IReadOnlyList<string> RenderUnbakedEditPreview(
+        DimmingProfile workingProfile,
+        IMaskSource maskSource,
+        HoverRevealState hoverState,
+        Func<string, string>? resolveMaskPath = null);
 
     /// <summary>
     /// Releases all individual per-layer GPU editing bitmaps and scratch surfaces, leaving only the single baked texture.

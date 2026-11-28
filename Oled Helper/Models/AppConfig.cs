@@ -1,11 +1,14 @@
+using System.Text.Json.Serialization;
+
 namespace OledHelper.Models;
 
 /// <summary>
-/// Root JSON configuration document persisted to local application data.
+/// Root application settings persisted to %LocalAppData%\OledHelper\config.json.
+/// Stores ONLY global Application Settings — never profile-specific layers or dimming parameters.
 /// </summary>
 public sealed class AppConfig
 {
-    public int SchemaVersion { get; set; } = 3;
+    public int SchemaVersion { get; set; } = 4;
     public bool IsOverlayEnabled { get; set; } = true;
 
     /// <summary>
@@ -21,36 +24,25 @@ public sealed class AppConfig
     public bool MinimizeToTrayOnClose { get; set; } = true;
 
     /// <summary>
-    /// Optional path to a custom reference image (e.g., in-game HUD screenshot) displayed behind layers
-    /// inside the Live Layer Preview window. Only decoded while the preview window is open.
+    /// Win32 monitor device name (e.g., "\\.\DISPLAY1"). Empty string targets the current primary monitor.
+    /// Stored strictly in Application Settings so switching profiles never alters the target monitor.
     /// </summary>
-    public string? PreviewBackgroundImagePath { get; set; }
+    public string TargetMonitorDeviceName { get; set; } = string.Empty;
 
     public HotkeyBinding ToggleOverlayHotkey { get; set; } = HotkeyBinding.DefaultToggle;
-    public Guid ActiveProfileId { get; set; }
-    public List<DimmingProfile> Profiles { get; set; } = [];
 
-    public DimmingProfile GetOrCreateActiveProfile()
-    {
-        foreach (DimmingProfile p in Profiles)
-        {
-            p.MigrateLegacyFieldsIfNeeded();
-        }
+    /// <summary>
+    /// Folder/display name of the currently active profile under %LocalAppData%\OledHelper\{ActiveProfileName}\.
+    /// </summary>
+    public string ActiveProfileName { get; set; } = "Default";
 
-        DimmingProfile? active = Profiles.FirstOrDefault(p => p.Id == ActiveProfileId)
-            ?? Profiles.FirstOrDefault();
+    // --- Legacy v1–v3 migration-only properties (cleared to null upon migration to per-folder profiles) ---
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PreviewBackgroundImagePath { get; set; }
 
-        if (active is null)
-        {
-            active = new DimmingProfile
-            {
-                Id = Guid.NewGuid(),
-                Name = "Default Profile"
-            };
-            Profiles.Add(active);
-        }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ActiveProfileId { get; set; }
 
-        ActiveProfileId = active.Id;
-        return active;
-    }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<DimmingProfile>? Profiles { get; set; }
 }

@@ -3,16 +3,35 @@ using OledHelper.Models;
 namespace OledHelper.Abstractions;
 
 /// <summary>
-/// Phase 2 Extension Point: Repository abstraction for managing and switching multiple named dimming profiles.
-/// In Phase 1, backed by <see cref="Infrastructure.SingleProfileRepositoryAdapter"/> over <see cref="AppConfig"/>.
+/// Manages isolated per-profile directories under %LocalAppData%\OledHelper\{profileName}\,
+/// each containing <c>profile.json</c>, <c>baked_overlay.png</c>, and <c>Masks\</c>.
+/// Never stores or mutates Application Settings during profile operations.
 /// </summary>
 public interface IProfileRepository
 {
     event EventHandler<DimmingProfile>? ActiveProfileChanged;
+    event EventHandler? ProfilesChanged;
 
-    IReadOnlyList<DimmingProfile> GetAll();
+    AppConfig CurrentConfig { get; }
+
+    IReadOnlyList<string> GetProfileNames();
     DimmingProfile GetActive();
+
+    string GetProfileDirectory(string profileName);
+    string GetProfileConfigPath(string profileName);
+    string GetBakedOverlayPath(string profileName);
+    string GetMasksDirectory(string profileName);
+
+    string ImportMaskIntoProfile(string profileName, string sourceFilePath);
+    string ResolveLayerMaskPath(string profileName, string storedPath);
+
+    bool TryValidateProfileName(string? proposedName, out string sanitizedName, out string? errorMessage, string? ignoreCurrentName = null);
+
+    DimmingProfile CreateProfile(string profileName, bool copyFromActive = false);
+    DimmingProfile RenameProfile(string currentName, string newName);
+    bool DeleteProfile(string profileName);
+    bool SetActiveProfile(string profileName);
+
     void SaveProfile(DimmingProfile profile);
-    bool DeleteProfile(Guid profileId);
-    bool SetActiveProfile(Guid profileId);
+    void SaveAppConfig();
 }

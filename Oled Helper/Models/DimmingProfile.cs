@@ -4,18 +4,23 @@ using System.Text.Json.Serialization;
 namespace OledHelper.Models;
 
 /// <summary>
-/// Represents a named dimming configuration profile containing global baseline defaults
-/// and ordered per-region PNG mask layers.
+/// Represents an isolated dimming profile persisted to %LocalAppData%\OledHelper\{Name}\profile.json,
+/// alongside its flattened GPU overlay image (baked_overlay.png) and Masks\ directory.
+/// Contains ZERO Application Settings (monitor, global hotkey, startup/close tray preferences).
 /// </summary>
 public sealed class DimmingProfile
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
-    public string Name { get; set; } = "Default Profile";
+    public string Name { get; set; } = "Default";
 
     /// <summary>
-    /// Win32 monitor device name (e.g., "\\.\DISPLAY1"). Empty string targets the current primary monitor.
+    /// Physical width in pixels at which <c>baked_overlay.png</c> was last rendered (0 = not baked on disk).
     /// </summary>
-    public string TargetMonitorDeviceName { get; set; } = string.Empty;
+    public int BakedWidth { get; set; }
+
+    /// <summary>
+    /// Physical height in pixels at which <c>baked_overlay.png</c> was last rendered (0 = not baked on disk).
+    /// </summary>
+    public int BakedHeight { get; set; }
 
     /// <summary>
     /// Global baseline dimming intensity in [0.0, 1.0] inherited by layers without <see cref="MaskRegionLayer.OverrideDimming"/>.
@@ -33,23 +38,41 @@ public sealed class DimmingProfile
     public double GlobalFeatherStrength { get; set; } = 0.60;
 
     /// <summary>
+    /// Optional path to a custom reference image (e.g., in-game HUD screenshot) displayed behind layers
+    /// inside the Live Layer Preview window for this profile.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PreviewBackgroundImagePath { get; set; }
+
+    /// <summary>
     /// Ordered list of independent PNG mask layers composited and baked onto the overlay surface.
     /// </summary>
     public List<MaskRegionLayer> Layers { get; set; } = [];
 
-    // Legacy Phase 1 compatibility fields for seamless config migration
+    // --- Legacy migration-only compatibility fields (cleared to null before writing profile.json) ---
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? Id { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetMonitorDeviceName { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? MaskFilePath { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? MasterDimmingStrength { get; set; }
 
-    // --- Phase 2 & Phase 4 Extension Metadata ---
+    // --- Optional Phase 4 Extension Metadata ---
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public HotkeyBinding? ProfileHotkey { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? BoundProcessName { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? BoundWindowTitlePattern { get; set; }
 
-    public void MigrateLegacyFieldsIfNeeded()
+    public void SanitizeForProfileSave()
     {
         if (MasterDimmingStrength is { } legacyStrength)
         {
@@ -73,16 +96,21 @@ public sealed class DimmingProfile
             }
             MaskFilePath = null;
         }
+
+        // Strip legacy fields so profile.json strictly never stores Application Settings or legacy IDs.
+        Id = null;
+        TargetMonitorDeviceName = null;
     }
 
     public DimmingProfile Clone() => new()
     {
-        Id = Id,
         Name = Name,
-        TargetMonitorDeviceName = TargetMonitorDeviceName,
+        BakedWidth = BakedWidth,
+        BakedHeight = BakedHeight,
         GlobalDimmingStrength = GlobalDimmingStrength,
         GlobalFeatherSizePx = GlobalFeatherSizePx,
         GlobalFeatherStrength = GlobalFeatherStrength,
+        PreviewBackgroundImagePath = PreviewBackgroundImagePath,
         Layers = Layers.Select(l => l.Clone()).ToList(),
         ProfileHotkey = ProfileHotkey,
         BoundProcessName = BoundProcessName,

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using Microsoft.Win32;
@@ -10,12 +11,19 @@ using OledHelper.Rendering;
 
 namespace OledHelper.UI;
 
+public enum ProfilePopupMode
+{
+    Create,
+    Rename,
+    Delete
+}
+
 public sealed record OptionItem<T>(T Value, string Label);
 public sealed record MonitorChoice(string DeviceName, string Label, MonitorDescriptor? Descriptor);
 
 /// <summary>
-/// Presentation ViewModel driving both the Baked Runtime View and Edit Mode View of <see cref="SettingsWindow"/>,
-/// as well as coordinating the separate toggleable <see cref="LivePreviewWindow"/>.
+/// Presentation ViewModel driving per-folder profile management, global Application Settings popup,
+/// Baked Runtime View, Edit Mode View, and the separate toggleable <see cref="LivePreviewWindow"/>.
 /// </summary>
 public sealed class SettingsViewModel : INotifyPropertyChanged
 {
@@ -24,12 +32,20 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     private readonly IMaskSource _maskSource;
     private readonly IConfigStore _configStore;
 
+    private string _selectedProfileName = FolderProfileRepository.DefaultProfileName;
     private MonitorChoice? _selectedMonitor;
     private LayerItemViewModel? _selectedEditLayer;
     private HotkeyBinding _toggleHotkey = HotkeyBinding.DefaultToggle;
     private bool _isCapturingHotkey;
     private bool _isLivePreviewOpen;
     private bool _isSettingsPopupOpen;
+
+    private bool _isProfilePopupOpen;
+    private ProfilePopupMode _profilePopupMode;
+    private string _proposedProfileName = string.Empty;
+    private bool _copyLayersFromCurrentProfile;
+    private string? _profilePopupError;
+
     private string? _feedbackMessage;
     private bool _suppressWorkspaceCallback;
 
@@ -59,6 +75,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OpenSettingsPopupCommand = new RelayCommand(() => IsSettingsPopupOpen = true);
         CloseSettingsPopupCommand = new RelayCommand(() => IsSettingsPopupOpen = false);
 
+        OpenCreateProfilePopupCommand = new RelayCommand(OpenCreateProfilePopup, () => CanSwitchOrManageProfiles);
+        OpenRenameProfilePopupCommand = new RelayCommand(OpenRenameProfilePopup, () => CanSwitchOrManageProfiles);
+        OpenDeleteProfilePopupCommand = new RelayCommand(OpenDeleteProfilePopup, () => CanDeleteActiveProfile);
+        ConfirmProfilePopupCommand = new RelayCommand(ConfirmProfilePopup);
+        CloseProfilePopupCommand = new RelayCommand(() => IsProfilePopupOpen = false);
+        OpenProfileFolderCommand = new RelayCommand(OpenActiveProfileFolder);
+
         LoadPreviewBackgroundCommand = new RelayCommand(BrowsePreviewBackground);
         ClearPreviewBackgroundCommand = new RelayCommand(ClearPreviewBackground, () => HasPreviewBackground);
 
@@ -81,6 +104,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
         _engine.StateChanged += OnEngineStateChanged;
         _engine.BakedCompleted += OnEngineBakedCompleted;
+        _engine.ProfileRepository.ProfilesChanged += OnRepositoryProfilesChanged;
+        _engine.ProfileRepository.ActiveProfileChanged += OnRepositoryActiveProfileChanged;
 
         SyncAllFromEngine();
     }
@@ -90,6 +115,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public event EventHandler? RequestLivePreviewToggle;
     public event EventHandler? RequestCloseLivePreview;
 
+    public ObservableCollection<string> AvailableProfiles { get; } = [];
     public ObservableCollection<MonitorChoice> AvailableMonitors { get; } = [];
     public ObservableCollection<LayerItemViewModel> BakedSummaryLayers { get; } = [];
     public ObservableCollection<LayerItemViewModel> EditLayers { get; } = [];
@@ -101,6 +127,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public RelayCommand ToggleLivePreviewCommand { get; }
     public RelayCommand OpenSettingsPopupCommand { get; }
     public RelayCommand CloseSettingsPopupCommand { get; }
+
+    public RelayCommand OpenCreateProfilePopupCommand { get; }
+    public RelayCommand OpenRenameProfilePopupCommand { get; }
+    public RelayCommand OpenDeleteProfilePopupCommand { get; }
+    public RelayCommand ConfirmProfilePopupCommand { get; }
+    public RelayCommand CloseProfilePopupCommand { get; }
+    public RelayCommand OpenProfileFolderCommand { get; }
+
     public RelayCommand LoadPreviewBackgroundCommand { get; }
     public RelayCommand ClearPreviewBackgroundCommand { get; }
 
@@ -123,6 +157,125 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public bool IsEditMode => _engine.IsEditMode;
     public bool IsBakedMode => !_engine.IsEditMode;
+
+    // --- Per-Profile Selection & Modal State ---
+
+    public string ActiveProfileName => _engine.ActiveProfile.Name;
+
+    public string SelectedProfileName
+    {
+        get => _selectedProfileName;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            if (SetField(ref _selectedProfileName, value) && !_suppressWorkspaceCallback && !_engine.IsEditMode)
+            {
+                if (_engine.ProfileRepository.SetActiveProfile(value))
+                {
+                    FeedbackMessage = $"Switched to profile '{_engine.ActiveProfile.Name}'.";
+                }
+            }
+        }
+    }
+
+    public bool CanSwitchOrManageProfiles => !_engine.IsEditMode;
+    public bool CanDeleteActiveProfile => !_engine.IsEditMode && AvailableProfiles.Count > 1;
+
+    public string ActiveProfileFolderBadge =>
+        $@"OledHelper\{ActiveProfileName}";
+
+    public string ActiveProfileFullDirectory =>
+        _engine.ProfileRepository.GetProfileDirectory(ActiveProfileName);
+
+    public bool IsProfilePopupOpen
+    {
+        get => _isProfilePopupOpen;
+        set
+        {
+            if (SetField(ref _isProfilePopupOpen, value) && !value)
+            {
+                ProfilePopupError = null;
+            }
+        }
+    }
+
+    public ProfilePopupMode ProfilePopupMode
+    {
+        get => _profilePopupMode;
+        private set
+        {
+            if (SetField(ref _profilePopupMode, value))
+            {
+                OnPropertyChanged(nameof(IsProfilePopupInputVisible));
+                OnPropertyChanged(nameof(IsProfilePopupCreateMode));
+                OnPropertyChanged(nameof(IsProfilePopupDeleteMode));
+                OnPropertyChanged(nameof(ProfilePopupTitle));
+                OnPropertyChanged(nameof(ProfilePopupConfirmLabel));
+                OnPropertyChanged(nameof(ProfilePopupDeleteWarningText));
+            }
+        }
+    }
+
+    public bool IsProfilePopupInputVisible => ProfilePopupMode is ProfilePopupMode.Create or ProfilePopupMode.Rename;
+    public bool IsProfilePopupCreateMode => ProfilePopupMode == ProfilePopupMode.Create;
+    public bool IsProfilePopupDeleteMode => ProfilePopupMode == ProfilePopupMode.Delete;
+
+    public string ProfilePopupTitle => ProfilePopupMode switch
+    {
+        ProfilePopupMode.Create => "Create New Profile",
+        ProfilePopupMode.Rename => $"Rename Profile '{ActiveProfileName}'",
+        ProfilePopupMode.Delete => $"Delete Profile '{ActiveProfileName}'?",
+        _ => "Profile"
+    };
+
+    public string ProfilePopupConfirmLabel => ProfilePopupMode switch
+    {
+        ProfilePopupMode.Create => "Create Profile",
+        ProfilePopupMode.Rename => "Save Name",
+        ProfilePopupMode.Delete => "Delete Permanently",
+        _ => "Confirm"
+    };
+
+    public string ProfilePopupDeleteWarningText =>
+        $"This will permanently delete '{ActiveProfileFullDirectory}' including profile.json, baked_overlay.png, and all PNG files inside Masks\\.";
+
+    public string ProposedProfileName
+    {
+        get => _proposedProfileName;
+        set
+        {
+            if (SetField(ref _proposedProfileName, value))
+            {
+                ProfilePopupError = null;
+            }
+        }
+    }
+
+    public bool CopyLayersFromCurrentProfile
+    {
+        get => _copyLayersFromCurrentProfile;
+        set => SetField(ref _copyLayersFromCurrentProfile, value);
+    }
+
+    public string? ProfilePopupError
+    {
+        get => _profilePopupError;
+        private set
+        {
+            if (SetField(ref _profilePopupError, value))
+            {
+                OnPropertyChanged(nameof(HasProfilePopupError));
+            }
+        }
+    }
+
+    public bool HasProfilePopupError => !string.IsNullOrWhiteSpace(_profilePopupError);
+
+    // --- Global Application Settings (Stored ONLY in root config.json) ---
 
     public bool IsOverlayEnabled
     {
@@ -214,7 +367,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public string LivePreviewButtonLabel => IsLivePreviewOpen ? "Close Live Preview" : "Open Live Preview";
 
-    public string? PreviewBackgroundImagePath => _engine.Config.PreviewBackgroundImagePath;
+    public string? PreviewBackgroundImagePath => CurrentProfileSource.PreviewBackgroundImagePath;
     public bool HasPreviewBackground => !string.IsNullOrWhiteSpace(PreviewBackgroundImagePath);
 
     public string PreviewBackgroundDisplayLabel =>
@@ -225,13 +378,19 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public void SetPreviewBackgroundPath(string? filePath)
     {
         string? normalized = string.IsNullOrWhiteSpace(filePath) ? null : Path.GetFullPath(filePath);
-        if (string.Equals(_engine.Config.PreviewBackgroundImagePath, normalized, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(CurrentProfileSource.PreviewBackgroundImagePath, normalized, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
-        _engine.Config.PreviewBackgroundImagePath = normalized;
-        _engine.SaveConfigState();
+        if (_engine.WorkingEditProfile is not null)
+        {
+            _engine.WorkingEditProfile.PreviewBackgroundImagePath = normalized;
+        }
+
+        _engine.ActiveProfile.PreviewBackgroundImagePath = normalized;
+        _engine.SaveActiveProfileMetadata();
+
         OnPropertyChanged(nameof(PreviewBackgroundImagePath));
         OnPropertyChanged(nameof(HasPreviewBackground));
         OnPropertyChanged(nameof(PreviewBackgroundDisplayLabel));
@@ -286,6 +445,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     private DimmingProfile CurrentProfileSource =>
         (_engine.IsEditMode ? _engine.WorkingEditProfile : null) ?? _engine.ActiveProfile;
+
+    public string ResolveLayerFilePath(string storedPath) => _engine.ResolveLayerPath(storedPath);
 
     // --- Global Baseline Controls ---
 
@@ -346,11 +507,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public string EngineStatusText => _engine.StatusSummary;
 
     public string RuntimeMemoryBannerTitle => _engine.HasBakedTexture
-        ? "Baked Single-Texture Runtime Active"
-        : "No Overlay Texture Baked Yet";
+        ? $"Baked Single-Texture Runtime Active — Profile '{ActiveProfileName}'"
+        : $"No Overlay Texture Baked Yet — Profile '{ActiveProfileName}'";
 
     public string RuntimeMemoryBannerSubtitle => _engine.HasBakedTexture
-        ? $"Rendering 1 flattened {ActiveMonitorWidth}×{ActiveMonitorHeight} R16G16B16A16_FLOAT GPU texture • {_engine.LoadedEditLayerBitmapCount} source layer buffers in memory."
+        ? $"Rendering 1 flattened {ActiveMonitorWidth}×{ActiveMonitorHeight} R16G16B16A16_FLOAT GPU texture ({ActiveProfileName}\\baked_overlay.png) • {_engine.LoadedEditLayerBitmapCount} source layer buffers in memory."
         : "Click '✎ Edit Overlay' above to add PNG region layers, position them, and click 'Bake Overlay'.";
 
     public string BakedManifestHeader
@@ -423,7 +584,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public string CaptureButtonLabel => IsCapturingHotkey ? "Cancel" : "Record";
 
-    public string ConfigPathText => $"Config: {_configStore.ConfigFilePath}";
+    public string ConfigPathText => $"App Settings: {_configStore.ConfigFilePath}";
 
     public string? FeedbackMessage
     {
@@ -439,7 +600,136 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public bool HasFeedback => !string.IsNullOrWhiteSpace(FeedbackMessage);
 
-    // --- Actions ---
+    // --- Profile Management Actions ---
+
+    private void OpenCreateProfilePopup()
+    {
+        if (!CanSwitchOrManageProfiles) return;
+        ProfilePopupMode = ProfilePopupMode.Create;
+        ProposedProfileName = SuggestNextProfileName();
+        CopyLayersFromCurrentProfile = false;
+        ProfilePopupError = null;
+        IsProfilePopupOpen = true;
+    }
+
+    private void OpenRenameProfilePopup()
+    {
+        if (!CanSwitchOrManageProfiles) return;
+        ProfilePopupMode = ProfilePopupMode.Rename;
+        ProposedProfileName = ActiveProfileName;
+        ProfilePopupError = null;
+        IsProfilePopupOpen = true;
+    }
+
+    private void OpenDeleteProfilePopup()
+    {
+        if (!CanDeleteActiveProfile) return;
+        ProfilePopupMode = ProfilePopupMode.Delete;
+        ProfilePopupError = null;
+        IsProfilePopupOpen = true;
+    }
+
+    public void ConfirmProfilePopup()
+    {
+        if (!IsProfilePopupOpen) return;
+
+        try
+        {
+            switch (ProfilePopupMode)
+            {
+                case ProfilePopupMode.Create:
+                {
+                    if (!_engine.ProfileRepository.TryValidateProfileName(ProposedProfileName, out string cleanName, out string? err))
+                    {
+                        ProfilePopupError = err;
+                        return;
+                    }
+
+                    DimmingProfile created = _engine.ProfileRepository.CreateProfile(cleanName, CopyLayersFromCurrentProfile);
+                    IsProfilePopupOpen = false;
+                    FeedbackMessage = CopyLayersFromCurrentProfile
+                        ? $"Created profile '{created.Name}' (copied layers & Masks\\ into '{created.Name}')."
+                        : $"Created empty profile '{created.Name}'.";
+                    break;
+                }
+
+                case ProfilePopupMode.Rename:
+                {
+                    string oldName = ActiveProfileName;
+                    if (string.Equals((ProposedProfileName ?? string.Empty).Trim(), oldName, StringComparison.Ordinal))
+                    {
+                        IsProfilePopupOpen = false;
+                        return;
+                    }
+
+                    if (!_engine.ProfileRepository.TryValidateProfileName(
+                            ProposedProfileName,
+                            out string cleanNewName,
+                            out string? err,
+                            ignoreCurrentName: oldName))
+                    {
+                        ProfilePopupError = err;
+                        return;
+                    }
+
+                    DimmingProfile renamed = _engine.ProfileRepository.RenameProfile(oldName, cleanNewName);
+                    IsProfilePopupOpen = false;
+                    FeedbackMessage = $"Renamed profile '{oldName}' → '{renamed.Name}'.";
+                    break;
+                }
+
+                case ProfilePopupMode.Delete:
+                {
+                    string deletedName = ActiveProfileName;
+                    if (_engine.ProfileRepository.DeleteProfile(deletedName))
+                    {
+                        IsProfilePopupOpen = false;
+                        FeedbackMessage = $"Deleted profile '{deletedName}'. Active profile: '{ActiveProfileName}'.";
+                    }
+                    else
+                    {
+                        ProfilePopupError = "Cannot delete the last remaining profile.";
+                    }
+                    break;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ProfilePopupError = ex.Message;
+        }
+    }
+
+    private void OpenActiveProfileFolder()
+    {
+        try
+        {
+            string dir = ActiveProfileFullDirectory;
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = dir,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            FeedbackMessage = $"Could not open profile folder: {ex.Message}";
+        }
+    }
+
+    private string SuggestNextProfileName()
+    {
+        IReadOnlyList<string> existing = _engine.ProfileRepository.GetProfileNames();
+        int idx = existing.Count + 1;
+        while (existing.Any(n => string.Equals(n, $"Profile {idx}", StringComparison.OrdinalIgnoreCase)))
+        {
+            idx++;
+        }
+        return $"Profile {idx}";
+    }
+
+    // --- Layer & Workspace Actions ---
 
     private void BrowsePreviewBackground()
     {
@@ -452,7 +742,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
         if (!string.IsNullOrWhiteSpace(PreviewBackgroundImagePath))
         {
-            string? dir = Path.GetDirectoryName(PreviewBackgroundImagePath);
+            string? dir = Path.GetDirectoryName(ResolveLayerFilePath(PreviewBackgroundImagePath));
             if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
             {
                 dialog.InitialDirectory = dir;
@@ -488,7 +778,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         RaisePreviewInvalidated();
 
         FeedbackMessage = ok
-            ? "Baked all enabled layers into 1 GPU texture, saved layer settings to config.json, and unloaded editing buffers."
+            ? $"Baked profile '{ActiveProfileName}' into baked_overlay.png, saved profile.json, and unloaded editing buffers."
             : $"Baked with warnings: {_engine.LastBakeWarning}";
     }
 
@@ -508,13 +798,16 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             return;
         }
 
+        string profileMasksDir = _engine.ProfileRepository.GetMasksDirectory(ActiveProfileName);
+        Directory.CreateDirectory(profileMasksDir);
+
         var dialog = new OpenFileDialog
         {
-            Title = "Select PNG Mask for New Region Layer",
+            Title = $"Select PNG Mask for Profile '{ActiveProfileName}'",
             Filter = "PNG & Mask Images (*.png;*.bmp;*.tif;*.tiff)|*.png;*.bmp;*.tif;*.tiff|All Files (*.*)|*.*",
             Multiselect = true,
             CheckFileExists = true,
-            InitialDirectory = Directory.Exists(_configStore.DefaultMasksDirectory) ? _configStore.DefaultMasksDirectory : string.Empty
+            InitialDirectory = profileMasksDir
         };
 
         if (dialog.ShowDialog() != true)
@@ -528,12 +821,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
         foreach (string file in dialog.FileNames)
         {
-            (int w, int h) = TryInspectDimensions(file);
+            string storedRelPath = _engine.ProfileRepository.ImportMaskIntoProfile(ActiveProfileName, file);
+            string resolvedFullPath = ResolveLayerFilePath(storedRelPath);
+            (int w, int h) = TryInspectDimensions(resolvedFullPath);
+
             var layer = new MaskRegionLayer
             {
                 Id = Guid.NewGuid(),
                 Name = Path.GetFileNameWithoutExtension(file),
-                PngFilePath = file,
+                PngFilePath = storedRelPath,
                 IsEnabled = true,
                 OffsetX = 0,
                 OffsetY = 0,
@@ -563,12 +859,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         int monW = ActiveMonitorWidth;
         int monH = ActiveMonitorHeight;
         int barH = Math.Max(48, (int)Math.Round(monH * 0.055));
+        string profileMasksDir = _engine.ProfileRepository.GetMasksDirectory(ActiveProfileName);
+        Directory.CreateDirectory(profileMasksDir);
 
         var saveDialog = new SaveFileDialog
         {
-            Title = "Generate Sample Taskbar / HUD Layer PNG",
+            Title = $"Generate Sample Taskbar / HUD Layer PNG ({ActiveProfileName})",
             Filter = "PNG Mask Image (*.png)|*.png",
-            InitialDirectory = _configStore.DefaultMasksDirectory,
+            InitialDirectory = profileMasksDir,
             FileName = $"taskbar_layer_{monW}x{barH}.png"
         };
 
@@ -580,11 +878,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         try
         {
             SampleMaskGenerator.GenerateSolidBarMaskPng(saveDialog.FileName, monW, barH);
+            string storedRelPath = _engine.ProfileRepository.ImportMaskIntoProfile(ActiveProfileName, saveDialog.FileName);
+
             var layer = new MaskRegionLayer
             {
                 Id = Guid.NewGuid(),
                 Name = Path.GetFileNameWithoutExtension(saveDialog.FileName),
-                PngFilePath = saveDialog.FileName,
+                PngFilePath = storedRelPath,
                 IsEnabled = true,
                 OffsetX = 0,
                 OffsetY = monH - barH,
@@ -599,7 +899,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             _engine.WorkingEditProfile.Layers.Add(layer);
             RebuildEditLayerList(layer.Id);
             NotifyWorkspaceModified();
-            FeedbackMessage = $"Created sample layer '{layer.Name}' positioned at (0, {layer.OffsetY}).";
+            FeedbackMessage = $"Created sample layer '{layer.Name}' in {ActiveProfileName}\\Masks\\ at (0, {layer.OffsetY}).";
         }
         catch (Exception ex)
         {
@@ -614,17 +914,24 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             return;
         }
 
+        string profileMasksDir = _engine.ProfileRepository.GetMasksDirectory(ActiveProfileName);
+        Directory.CreateDirectory(profileMasksDir);
+
         var dialog = new OpenFileDialog
         {
             Title = $"Select PNG Mask for '{SelectedEditLayer.Name}'",
             Filter = "PNG & Mask Images (*.png;*.bmp;*.tif;*.tiff)|*.png;*.bmp;*.tif;*.tiff|All Files (*.*)|*.*",
-            CheckFileExists = true
+            CheckFileExists = true,
+            InitialDirectory = profileMasksDir
         };
 
         if (dialog.ShowDialog() != true)
         {
             return;
         }
+
+        string storedRelPath = _engine.ProfileRepository.ImportMaskIntoProfile(ActiveProfileName, dialog.FileName);
+        string resolvedFullPath = ResolveLayerFilePath(storedRelPath);
 
         int currentMonX = SelectedEditLayer.OffsetX;
         int currentMonY = SelectedEditLayer.OffsetY;
@@ -634,10 +941,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         SelectedEditLayer.Model.OffsetX = currentMonX;
         SelectedEditLayer.Model.OffsetY = currentMonY;
 
-        (int w, int h) = TryInspectDimensions(dialog.FileName);
+        (int w, int h) = TryInspectDimensions(resolvedFullPath);
         SelectedEditLayer.ImageWidth = w;
         SelectedEditLayer.ImageHeight = h;
-        SelectedEditLayer.ForceReloadPng(dialog.FileName);
+        SelectedEditLayer.ForceReloadPng(storedRelPath);
         SelectedEditLayer.RefreshMonitorScaleBindings();
         RaisePreviewInvalidated();
     }
@@ -705,7 +1012,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     private void RefreshMonitors()
     {
-        RefreshMonitorsCore(SelectedMonitor?.DeviceName ?? CurrentProfileSource.TargetMonitorDeviceName);
+        RefreshMonitorsCore(SelectedMonitor?.DeviceName ?? _engine.Config.TargetMonitorDeviceName);
         FeedbackMessage = "Display monitor list refreshed.";
     }
 
@@ -717,7 +1024,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             _toggleHotkey = _engine.Config.ToggleOverlayHotkey;
             OnPropertyChanged(nameof(HotkeyDisplayText));
             OnPropertyChanged(nameof(ActiveHotkeyBadgeLabel));
-            RefreshMonitorsCore(CurrentProfileSource.TargetMonitorDeviceName);
+            RefreshProfilesListCore();
+            RefreshMonitorsCore(_engine.Config.TargetMonitorDeviceName);
             RebuildLayerCollections();
             NotifyModeProperties();
         }
@@ -725,6 +1033,31 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         {
             _suppressWorkspaceCallback = false;
         }
+    }
+
+    private void RefreshProfilesListCore()
+    {
+        IReadOnlyList<string> names = _engine.ProfileRepository.GetProfileNames();
+        AvailableProfiles.Clear();
+        foreach (string name in names)
+        {
+            AvailableProfiles.Add(name);
+        }
+
+        string active = _engine.ActiveProfile.Name;
+        _selectedProfileName = AvailableProfiles.FirstOrDefault(p =>
+            string.Equals(p, active, StringComparison.OrdinalIgnoreCase))
+            ?? active;
+
+        OnPropertyChanged(nameof(SelectedProfileName));
+        OnPropertyChanged(nameof(ActiveProfileName));
+        OnPropertyChanged(nameof(ActiveProfileFolderBadge));
+        OnPropertyChanged(nameof(ActiveProfileFullDirectory));
+        OnPropertyChanged(nameof(CanSwitchOrManageProfiles));
+        OnPropertyChanged(nameof(CanDeleteActiveProfile));
+        OpenCreateProfilePopupCommand.RaiseCanExecuteChanged();
+        OpenRenameProfilePopupCommand.RaiseCanExecuteChanged();
+        OpenDeleteProfilePopupCommand.RaiseCanExecuteChanged();
     }
 
     private void RefreshMonitorsCore(string? preferredDeviceName)
@@ -828,8 +1161,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(IsEditMode));
         OnPropertyChanged(nameof(IsBakedMode));
+        OnPropertyChanged(nameof(CanSwitchOrManageProfiles));
+        OnPropertyChanged(nameof(CanDeleteActiveProfile));
+        OnPropertyChanged(nameof(ActiveProfileName));
+        OnPropertyChanged(nameof(ActiveProfileFolderBadge));
+        OnPropertyChanged(nameof(ActiveProfileFullDirectory));
         OnPropertyChanged(nameof(IsOverlayEnabled));
         OnPropertyChanged(nameof(StartMinimizedToTray));
+        OnPropertyChanged(nameof(MinimizeToTrayOnClose));
+        OnPropertyChanged(nameof(CloseWindowButtonLabel));
         OnPropertyChanged(nameof(ShowUnbakedOnMonitor));
         OnPropertyChanged(nameof(PreviewBackgroundImagePath));
         OnPropertyChanged(nameof(HasPreviewBackground));
@@ -847,6 +1187,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(GlobalFeatherStrengthSummaryText));
         OnPropertyChanged(nameof(LivePreviewHintText));
         OnPropertyChanged(nameof(DisplayLayers));
+
+        OpenCreateProfilePopupCommand.RaiseCanExecuteChanged();
+        OpenRenameProfilePopupCommand.RaiseCanExecuteChanged();
+        OpenDeleteProfilePopupCommand.RaiseCanExecuteChanged();
+        ClearPreviewBackgroundCommand.RaiseCanExecuteChanged();
     }
 
     private (int Width, int Height) TryInspectDimensions(string filePath)
@@ -860,6 +1205,35 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         {
             return (0, 0);
         }
+    }
+
+    private void OnRepositoryProfilesChanged(object? sender, EventArgs e)
+    {
+        _suppressWorkspaceCallback = true;
+        try
+        {
+            RefreshProfilesListCore();
+        }
+        finally
+        {
+            _suppressWorkspaceCallback = false;
+        }
+    }
+
+    private void OnRepositoryActiveProfileChanged(object? sender, DimmingProfile profile)
+    {
+        _suppressWorkspaceCallback = true;
+        try
+        {
+            RefreshProfilesListCore();
+            RebuildLayerCollections();
+            NotifyModeProperties();
+        }
+        finally
+        {
+            _suppressWorkspaceCallback = false;
+        }
+        RaisePreviewInvalidated();
     }
 
     private void OnEngineStateChanged(object? sender, EventArgs e)
@@ -889,6 +1263,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     {
         _engine.StateChanged -= OnEngineStateChanged;
         _engine.BakedCompleted -= OnEngineBakedCompleted;
+        _engine.ProfileRepository.ProfilesChanged -= OnRepositoryProfilesChanged;
+        _engine.ProfileRepository.ActiveProfileChanged -= OnRepositoryActiveProfileChanged;
     }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
