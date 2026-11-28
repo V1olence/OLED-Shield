@@ -173,11 +173,19 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public bool IsSettingsPopupOpen
     {
         get => _isSettingsPopupOpen;
-        set => SetField(ref _isSettingsPopupOpen, value);
+        set
+        {
+            if (SetField(ref _isSettingsPopupOpen, value) && !value)
+            {
+                IsCapturingHotkey = false;
+            }
+        }
     }
 
     public string ActiveMonitorCompactLabel =>
         $"{_engine.ActiveMonitor.FriendlyName} ({_engine.ActiveMonitor.Width}×{_engine.ActiveMonitor.Height})";
+
+    public string ActiveHotkeyBadgeLabel => $"Hotkey: {_toggleHotkey.ToDisplayString()}";
 
     public bool ShowUnbakedOnMonitor
     {
@@ -687,6 +695,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     {
         _toggleHotkey = binding;
         OnPropertyChanged(nameof(HotkeyDisplayText));
+        OnPropertyChanged(nameof(ActiveHotkeyBadgeLabel));
         _engine.UpdateRuntimeSystemSettings(SelectedMonitor?.DeviceName ?? string.Empty, binding);
         if (_engine.LastHotkeyWarning is not null)
         {
@@ -706,6 +715,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         try
         {
             _toggleHotkey = _engine.Config.ToggleOverlayHotkey;
+            OnPropertyChanged(nameof(HotkeyDisplayText));
+            OnPropertyChanged(nameof(ActiveHotkeyBadgeLabel));
             RefreshMonitorsCore(CurrentProfileSource.TargetMonitorDeviceName);
             RebuildLayerCollections();
             NotifyModeProperties();

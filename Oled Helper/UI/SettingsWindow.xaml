@@ -107,152 +107,131 @@
             <StackPanel>
                 <!-- ================= GLOBAL SYSTEM HEADER BAR ================= -->
                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10" Padding="12,10">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="14" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
 
-                            <ToggleButton Grid.Column="0"
-                                          IsChecked="{Binding IsOverlayEnabled, Mode=TwoWay}"
-                                          Cursor="Hand"
-                                          VerticalAlignment="Center">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="Bd"
-                                                Background="#27303F"
-                                                BorderBrush="#475569"
-                                                BorderThickness="1"
-                                                CornerRadius="5"
-                                                Padding="12,5">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock x:Name="Dot"
-                                                           Text="●"
-                                                           Foreground="#94A3B8"
-                                                           FontSize="10"
-                                                           VerticalAlignment="Center"
-                                                           Margin="0,0,7,0" />
-                                                <TextBlock x:Name="Label"
-                                                           Text="Overlay Active"
-                                                           Foreground="#CBD5E1"
-                                                           FontWeight="SemiBold"
-                                                           VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="#334155" />
-                                            </Trigger>
-                                            <Trigger Property="IsChecked" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="#059669" />
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#34D399" />
-                                                <Setter TargetName="Dot" Property="Foreground" Value="#D1FAE5" />
-                                                <Setter TargetName="Label" Property="Foreground" Value="#FFFFFF" />
-                                            </Trigger>
-                                            <MultiTrigger>
-                                                <MultiTrigger.Conditions>
-                                                    <Condition Property="IsChecked" Value="True" />
-                                                    <Condition Property="IsMouseOver" Value="True" />
-                                                </MultiTrigger.Conditions>
-                                                <Setter TargetName="Bd" Property="Background" Value="#10B981" />
-                                            </MultiTrigger>
-                                            <Trigger Property="IsPressed" Value="True">
-                                                <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
+                        <ToggleButton Grid.Column="0"
+                                      IsChecked="{Binding IsOverlayEnabled, Mode=TwoWay}"
+                                      Cursor="Hand"
+                                      VerticalAlignment="Center">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="Bd"
+                                            Background="#27303F"
+                                            BorderBrush="#475569"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="12,5">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock x:Name="Dot"
+                                                       Text="●"
+                                                       Foreground="#94A3B8"
+                                                       FontSize="10"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,7,0" />
+                                            <TextBlock x:Name="Label"
+                                                       Text="Overlay Active"
+                                                       Foreground="#CBD5E1"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#334155" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#059669" />
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#34D399" />
+                                            <Setter TargetName="Dot" Property="Foreground" Value="#D1FAE5" />
+                                            <Setter TargetName="Label" Property="Foreground" Value="#FFFFFF" />
+                                        </Trigger>
+                                        <MultiTrigger>
+                                            <MultiTrigger.Conditions>
+                                                <Condition Property="IsChecked" Value="True" />
+                                                <Condition Property="IsMouseOver" Value="True" />
+                                            </MultiTrigger.Conditions>
+                                            <Setter TargetName="Bd" Property="Background" Value="#10B981" />
+                                        </MultiTrigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
 
-                            <Border Grid.Column="2"
-                                    Background="#0B0E14"
-                                    BorderBrush="#232B38"
-                                    BorderThickness="1"
-                                    CornerRadius="5"
-                                    Padding="9,4"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Center">
-                                <TextBlock Text="{Binding ActiveMonitorCompactLabel}"
-                                           FontSize="11.5"
-                                           Foreground="#94A3B8"
-                                           TextTrimming="CharacterEllipsis" />
-                            </Border>
+                        <Border Grid.Column="2"
+                                Background="#0B0E14"
+                                BorderBrush="#232B38"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="9,4"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ActiveMonitorCompactLabel}"
+                                       FontSize="11.5"
+                                       Foreground="#94A3B8"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Border>
 
-                            <Button Grid.Column="3"
-                                    Content="⚙ Settings"
-                                    Command="{Binding OpenSettingsPopupCommand}"
+                        <!-- Current Hotkey Read-Only Badge -->
+                        <Border Grid.Column="3"
+                                Background="#0B0E14"
+                                BorderBrush="#232B38"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="9,4"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ActiveHotkeyBadgeLabel}"
+                                       FontFamily="Consolas"
+                                       FontSize="11.5"
+                                       Foreground="#CBD5E1" />
+                        </Border>
+
+                        <Button Grid.Column="4"
+                                Content="⚙ Settings"
+                                Command="{Binding OpenSettingsPopupCommand}"
+                                Style="{StaticResource DarkButton}"
+                                Margin="8,0,0,0" />
+
+                        <!-- Toggleable Separate Live Preview Window Button -->
+                        <Button Grid.Column="5"
+                                Content="{Binding LivePreviewButtonLabel}"
+                                Command="{Binding ToggleLivePreviewCommand}"
+                                Style="{StaticResource DarkButton}"
+                                Margin="8,0,8,0" />
+
+                        <!-- State Transition Buttons: Edit Overlay vs Cancel + Bake Overlay -->
+                        <Button Grid.Column="6"
+                                Content="✎ Edit Overlay"
+                                Command="{Binding EnterEditModeCommand}"
+                                Visibility="{Binding IsBakedMode, Converter={StaticResource BoolToVis}}"
+                                Style="{StaticResource AccentButton}"
+                                Padding="16,6" />
+
+                        <StackPanel Grid.Column="6"
+                                    Orientation="Horizontal"
+                                    Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
+                            <Button Content="Cancel"
+                                    Command="{Binding CancelEditModeCommand}"
                                     Style="{StaticResource DarkButton}"
-                                    Margin="8,0,0,0" />
-
-                            <!-- Toggleable Separate Live Preview Window Button -->
-                            <Button Grid.Column="4"
-                                    Content="{Binding LivePreviewButtonLabel}"
-                                    Command="{Binding ToggleLivePreviewCommand}"
-                                    Style="{StaticResource DarkButton}"
-                                    Margin="8,0,8,0" />
-
-                            <!-- State Transition Buttons: Edit Overlay vs Cancel + Bake Overlay -->
-                            <Button Grid.Column="5"
-                                    Content="✎ Edit Overlay"
-                                    Command="{Binding EnterEditModeCommand}"
-                                    Visibility="{Binding IsBakedMode, Converter={StaticResource BoolToVis}}"
+                                    Margin="0,0,6,0" />
+                            <Button Content="Bake Overlay"
+                                    Command="{Binding BakeOverlayCommand}"
                                     Style="{StaticResource AccentButton}"
                                     Padding="16,6" />
-
-                            <StackPanel Grid.Column="5"
-                                        Orientation="Horizontal"
-                                        Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
-                                <Button Content="Cancel"
-                                        Command="{Binding CancelEditModeCommand}"
-                                        Style="{StaticResource DarkButton}"
-                                        Margin="0,0,6,0" />
-                                <Button Content="Bake Overlay"
-                                        Command="{Binding BakeOverlayCommand}"
-                                        Style="{StaticResource AccentButton}"
-                                        Padding="16,6" />
-                            </StackPanel>
-                        </Grid>
-
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="180" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-
-                            <TextBlock Grid.Column="0"
-                                       Text="Toggle Hotkey:"
-                                       Style="{StaticResource SubLabel}"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,6,0" />
-
-                            <TextBox Grid.Column="1"
-                                     Style="{StaticResource DarkTextBox}"
-                                     Text="{Binding HotkeyDisplayText, Mode=OneWay}"
-                                     IsReadOnly="True"
-                                     FontWeight="SemiBold"
-                                     VerticalContentAlignment="Center" />
-
-                            <Button Grid.Column="2"
-                                    Content="{Binding CaptureButtonLabel}"
-                                    Command="{Binding BeginCaptureHotkeyCommand}"
-                                    Style="{StaticResource DarkButton}"
-                                    Margin="6,0,0,0" />
-
-                            <Button Grid.Column="3"
-                                    Content="Default"
-                                    Command="{Binding ResetDefaultHotkeyCommand}"
-                                    Style="{StaticResource DarkButton}"
-                                    Margin="5,0,0,0" />
-                        </Grid>
-                    </StackPanel>
+                        </StackPanel>
+                    </Grid>
                 </Border>
 
             <!-- ================= VIEW 1: BAKED RUNTIME VIEW (Default) ================= -->
@@ -889,6 +868,54 @@
                                         Margin="8,0,0,0" />
                             </Grid>
                             <TextBlock Text="Switching displays automatically resizes the overlay and proportionally re-bakes the texture."
+                                       Style="{StaticResource SubLabel}"
+                                       Margin="0,7,0,0"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Global Toggle Hotkey Section -->
+                    <Border Background="#0B0E14"
+                            BorderBrush="#232B38"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="14,12"
+                            Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Global Toggle Hotkey"
+                                       FontWeight="SemiBold"
+                                       Foreground="#F8FAFC"
+                                       Margin="0,0,0,8" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0"
+                                         Style="{StaticResource DarkTextBox}"
+                                         Text="{Binding HotkeyDisplayText, Mode=OneWay}"
+                                         IsReadOnly="True"
+                                         FontWeight="SemiBold"
+                                         VerticalContentAlignment="Center" />
+                                <Button Grid.Column="1"
+                                        Content="{Binding CaptureButtonLabel}"
+                                        Command="{Binding BeginCaptureHotkeyCommand}"
+                                        Style="{StaticResource DarkButton}"
+                                        Margin="8,0,0,0" />
+                                <Button Grid.Column="2"
+                                        Content="Clear"
+                                        Command="{Binding ClearHotkeyCommand}"
+                                        Style="{StaticResource DarkButton}"
+                                        Margin="6,0,0,0" />
+                                <Button Grid.Column="3"
+                                        Content="Default"
+                                        Command="{Binding ResetDefaultHotkeyCommand}"
+                                        Style="{StaticResource DarkButton}"
+                                        Margin="6,0,0,0" />
+                            </Grid>
+                            <TextBlock Text="Works globally over borderless fullscreen games to toggle dimming on or off."
                                        Style="{StaticResource SubLabel}"
                                        Margin="0,7,0,0"
                                        TextWrapping="Wrap" />
