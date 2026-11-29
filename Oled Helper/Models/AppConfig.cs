@@ -34,7 +34,13 @@ public sealed class AppConfig
     /// When true, all layer cards in Live Layer Preview open expanded by default.
     /// When false (default), layer cards start collapsed when opening Live Layer Preview.
     /// </summary>
-    public bool ExpandLayerCardsOnPreviewOpen { get; set; } = true;
+    public bool ExpandLayerCardsOnPreviewOpen { get; set; }
+
+    /// <summary>
+    /// When true (default), saving after removing a layer also deletes its PNG file from the profile's Masks\
+    /// folder if no remaining layer in that profile references it.
+    /// </summary>
+    public bool DeleteUnusedMaskFilesOnLayerRemove { get; set; } = true;
 
     /// <summary>
     /// Win32 monitor device name (e.g., "\\.\DISPLAY1"). Empty string targets the current primary monitor.

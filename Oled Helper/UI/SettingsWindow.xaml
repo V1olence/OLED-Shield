@@ -749,6 +749,15 @@
                                       FontWeight="Medium" />
                             <TextBlock Text="When enabled, all layer cards in Live Layer Preview open expanded; when disabled, they start collapsed."
                                        Style="{StaticResource SubLabel}"
+                                       Margin="22,2,0,12"
+                                       TextWrapping="Wrap" />
+
+                            <CheckBox Content="Delete unused mask PNG from Masks\ when removing a layer"
+                                      IsChecked="{Binding DeleteUnusedMaskFilesOnLayerRemove}"
+                                      Foreground="#E2E8F0"
+                                      FontWeight="Medium" />
+                            <TextBlock Text="On Save, removes the deleted layer's PNG file from the profile's Masks\ folder if no other layer in that profile uses it."
+                                       Style="{StaticResource SubLabel}"
                                        Margin="22,2,0,0"
                                        TextWrapping="Wrap" />
                         </StackPanel>

@@ -360,6 +360,7 @@ public sealed class OverlayEngine : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+        DimmingProfile previousSavedProfile = ActiveProfile.Clone();
         DimmingProfile profileToBake = _workingEditProfile?.Clone() ?? ActiveProfile.Clone();
         profileToBake.Name = ActiveProfile.Name;
 
@@ -372,6 +373,11 @@ public sealed class OverlayEngine : IDisposable
             ? LoadIndependentProfileInternal(profileToBake)
             : BakeSavedProfileInternal(profileToBake);
 
+        if (Config.DeleteUnusedMaskFilesOnLayerRemove)
+        {
+            CleanupRemovedLayerMaskFiles(previousSavedProfile, profileToBake);
+        }
+
         _workingEditProfile = null;
         _isEditMode = false;
 
@@ -379,6 +385,57 @@ public sealed class OverlayEngine : IDisposable
         BakedCompleted?.Invoke(this, EventArgs.Empty);
         RaiseStateChanged();
         return ok;
+    }
+
+    private void CleanupRemovedLayerMaskFiles(DimmingProfile previousProfile, DimmingProfile savedProfile)
+    {
+        string masksDir = Path.GetFullPath(_profileRepository.GetMasksDirectory(savedProfile.Name));
+        string masksDirWithSep = masksDir.EndsWith(Path.DirectorySeparatorChar)
+            ? masksDir
+            : masksDir + Path.DirectorySeparatorChar;
+
+        var stillUsedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (MaskRegionLayer layer in savedProfile.Layers)
+        {
+            if (string.IsNullOrWhiteSpace(layer.PngFilePath))
+            {
+                continue;
+            }
+
+            string resolved = _profileRepository.ResolveLayerMaskPath(savedProfile.Name, layer.PngFilePath);
+            stillUsedPaths.Add(Path.GetFullPath(resolved));
+        }
+
+        foreach (MaskRegionLayer oldLayer in previousProfile.Layers)
+        {
+            if (string.IsNullOrWhiteSpace(oldLayer.PngFilePath))
+            {
+                continue;
+            }
+
+            string resolvedOld = Path.GetFullPath(_profileRepository.ResolveLayerMaskPath(savedProfile.Name, oldLayer.PngFilePath));
+            if (!resolvedOld.StartsWith(masksDirWithSep, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (stillUsedPaths.Contains(resolvedOld))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (File.Exists(resolvedOld))
+                {
+                    File.Delete(resolvedOld);
+                }
+            }
+            catch
+            {
+                // Best-effort cleanup; ignore transient file locks.
+            }
+        }
     }
 
     public void CancelEditMode()

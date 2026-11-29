@@ -381,6 +381,20 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool DeleteUnusedMaskFilesOnLayerRemove
+    {
+        get => _engine.Config.DeleteUnusedMaskFilesOnLayerRemove;
+        set
+        {
+            if (_engine.Config.DeleteUnusedMaskFilesOnLayerRemove != value)
+            {
+                _engine.Config.DeleteUnusedMaskFilesOnLayerRemove = value;
+                _engine.SaveConfigState();
+                OnPropertyChanged();
+            }
+        }
+    }
+
     public bool IsSettingsPopupOpen
     {
         get => _isSettingsPopupOpen;
@@ -1481,6 +1495,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CloseWindowButtonLabel));
         OnPropertyChanged(nameof(ExcludeOverlayFromCapture));
         OnPropertyChanged(nameof(ExpandLayerCardsOnPreviewOpen));
+        OnPropertyChanged(nameof(DeleteUnusedMaskFilesOnLayerRemove));
         OnPropertyChanged(nameof(ShowUnbakedOnMonitor));
         OnPropertyChanged(nameof(PreviewBackgroundImagePath));
         OnPropertyChanged(nameof(HasPreviewBackground));
@@ -1560,6 +1575,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CloseWindowButtonLabel));
         OnPropertyChanged(nameof(ExcludeOverlayFromCapture));
         OnPropertyChanged(nameof(ExpandLayerCardsOnPreviewOpen));
+        OnPropertyChanged(nameof(DeleteUnusedMaskFilesOnLayerRemove));
         OnPropertyChanged(nameof(ActiveMonitorWidth));
         OnPropertyChanged(nameof(ActiveMonitorHeight));
         OnPropertyChanged(nameof(ActiveMonitorCompactLabel));
