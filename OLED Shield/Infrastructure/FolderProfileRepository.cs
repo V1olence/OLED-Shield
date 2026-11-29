@@ -76,6 +76,9 @@ public sealed class FolderProfileRepository : IProfileRepository {
   public string? ImportPreviewBackgroundIntoProfile(string profileName, string? sourceFilePath) =>
       _assets.ImportPreviewBackgroundIntoProfile(profileName, sourceFilePath);
 
+  public void CleanupUnusedMaskFiles(DimmingProfile previousProfile, DimmingProfile savedProfile) =>
+      _assets.CleanupUnusedMaskFiles(previousProfile, savedProfile);
+
   public DimmingProfile CreateProfile(string profileName, bool copyFromActive = false) {
     if (!_paths.TryValidateProfileName(profileName, out string cleanName, out string? error)) {
       throw new InvalidOperationException(error ?? "Invalid profile name.");

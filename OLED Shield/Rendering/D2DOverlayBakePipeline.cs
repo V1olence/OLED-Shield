@@ -165,7 +165,7 @@ public sealed class D2DOverlayBakePipeline : IOverlayBakePipeline {
       return new OffscreenBakeResult(null, PixelRect.Empty, Result.Ok, HasContent: false);
     }
 
-    if (!HasAnyEnabledLayer(profile.Layers)) {
+    if (!LayerBoundsCalculator.HasAnyEnabledLayer(profile.Layers)) {
       ReleaseIntermediateResources();
       maskSource.TrimCache();
       return new OffscreenBakeResult(null, PixelRect.Empty, Result.Ok, HasContent: false);
@@ -225,7 +225,7 @@ public sealed class D2DOverlayBakePipeline : IOverlayBakePipeline {
       }
 
       if (!string.IsNullOrWhiteSpace(outputBakedPngPath)) {
-        SaveBitmapToPng(tempTargetBmp, unionBounds.Width, unionBounds.Height, outputBakedPngPath, warnings);
+        D2DPngExporter.SaveBitmapToPng(_d2dDevice, tempTargetBmp, unionBounds.Width, unionBounds.Height, outputBakedPngPath, warnings);
       }
 
       ID3D11Texture2D resultTex = bakedTex;
@@ -257,7 +257,7 @@ public sealed class D2DOverlayBakePipeline : IOverlayBakePipeline {
 
     PruneStaleEditCacheEntries(workingProfile.Layers);
 
-    bool hasEnabled = masterOpacityMultiplier > 0.0001f && HasAnyEnabledLayer(workingProfile.Layers);
+    bool hasEnabled = masterOpacityMultiplier > 0.0001f && LayerBoundsCalculator.HasAnyEnabledLayer(workingProfile.Layers);
     if (hasEnabled) {
       PreloadLayerBitmaps(workingProfile.Layers, maskSource, resolveMaskPath, warnings, verifyDiskTimestamp: false);
     }
@@ -325,16 +325,6 @@ public sealed class D2DOverlayBakePipeline : IOverlayBakePipeline {
     return drawHr;
   }
 
-  private static bool HasAnyEnabledLayer(List<MaskRegionLayer> layers) {
-    for (int i = 0; i < layers.Count; i++) {
-      MaskRegionLayer l = layers[i];
-      if (l.IsEnabled && !string.IsNullOrWhiteSpace(l.PngFilePath)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   private void PreloadLayerBitmaps(
       List<MaskRegionLayer> layers,
       IMaskSource maskSource,
@@ -376,27 +366,11 @@ public sealed class D2DOverlayBakePipeline : IOverlayBakePipeline {
         continue;
       }
 
-      (float scaleX, float scaleY, float uniformScale) = layer.ComputeScaleForMonitor(monitorWidth, monitorHeight);
-      float scaledOffsetX = layer.OffsetX * scaleX;
-      float scaledOffsetY = layer.OffsetY * scaleY;
-      float scaledW = gpuLayer.ImageInfo.Width * scaleX;
-      float scaledH = gpuLayer.ImageInfo.Height * scaleY;
+      LayerBoundsCalculator.ScaledLayerMetrics metrics = LayerBoundsCalculator.ComputeMetrics(
+          layer, profile, monitorWidth, monitorHeight, gpuLayer.ImageInfo.Width, gpuLayer.ImageInfo.Height);
 
-      int baseFeatherSize = layer.ResolveEffectiveFeatherSize(profile.GlobalFeatherSizePx);
-      int scaledFeatherSize = (int)MathF.Round(baseFeatherSize * uniformScale);
-      float featherStrength = (float)layer.ResolveEffectiveFeatherStrength(profile.GlobalFeatherStrength);
-      int pad = (scaledFeatherSize > 0 && featherStrength > 0.005f)
-          ? (int)MathF.Ceiling(scaledFeatherSize * 2.5f) + 4
-          : 0;
-
-      var layerRect = new PixelRect(
-          (int)MathF.Floor(scaledOffsetX) - pad,
-          (int)MathF.Floor(scaledOffsetY) - pad,
-          (int)MathF.Ceiling(scaledOffsetX + scaledW) + pad,
-          (int)MathF.Ceiling(scaledOffsetY + scaledH) + pad).Clamp(monitorWidth, monitorHeight);
-
-      if (!layerRect.IsEmpty) {
-        acc = acc.Union(layerRect);
+      if (!metrics.ClampedSurfaceBounds.IsEmpty) {
+        acc = acc.Union(metrics.ClampedSurfaceBounds);
       }
     }
 
@@ -631,10 +605,10 @@ public sealed class D2DOverlayBakePipeline : IOverlayBakePipeline {
         _editLayerCache.Remove(layer.Id);
       }
 
-      // Note: DetectAutoChannelModeOnGpu temporarily switches _d2dContext.Target, so it must only run outside active BeginDraw!
+      // Note: GpuMaskChannelDetector temporarily switches _d2dContext.Target, so it must only run outside active BeginDraw!
       ID2D1Bitmap1 bitmap = maskSource.LoadGpuBitmap(_d2dContext, fullPath, out MaskImageInfo info);
       MaskChannelMode autoMode = (allowGpuHistogram && layer.ChannelMode == MaskChannelMode.Auto)
-          ? DetectAutoChannelModeOnGpu(bitmap, info.HasAlphaChannel)
+          ? GpuMaskChannelDetector.DetectAutoChannelMode(_d2dContext, bitmap, info.HasAlphaChannel)
           : (info.HasAlphaChannel ? MaskChannelMode.AlphaChannel : MaskChannelMode.LuminanceWhiteDims);
 
       var created = new CachedGpuLayerEntry {
@@ -683,154 +657,6 @@ public sealed class D2DOverlayBakePipeline : IOverlayBakePipeline {
       if (_editLayerCache.Remove(id, out CachedGpuLayerEntry? removed)) {
         removed.Dispose();
       }
-    }
-  }
-
-  private unsafe MaskChannelMode DetectAutoChannelModeOnGpu(ID2D1Bitmap1 gpuBitmap, bool headerSupportsAlpha) {
-    if (_d2dContext is null) {
-      return headerSupportsAlpha ? MaskChannelMode.AlphaChannel : MaskChannelMode.LuminanceWhiteDims;
-    }
-
-    const int bins = 16;
-    ID2D1Image? prevTarget = _d2dContext.Target;
-    try {
-      using ID2D1Bitmap1 scratch1x1 = _d2dContext.CreateBitmap(
-          new SizeI(1, 1),
-          nint.Zero,
-          0,
-          new BitmapProperties1(
-              new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
-              96f,
-              96f,
-              BitmapOptions.Target));
-
-      float* alphaHist = stackalloc float[bins];
-      using (ID2D1Effect histAlpha = new(_d2dContext.CreateEffect(EffectGuids.Histogram))) {
-        histAlpha.SetInput(0, gpuBitmap, true);
-        SetEffectProp(histAlpha, (uint)HistogramProperties.NumBins, (uint)bins);
-        SetEffectProp(histAlpha, (uint)HistogramProperties.ChannelSelect, (uint)ChannelSelector.A);
-
-        _d2dContext.Target = scratch1x1;
-        _d2dContext.BeginDraw();
-        using (ID2D1Image histOut = histAlpha.Output) {
-          _d2dContext.DrawImage(histOut);
-        }
-        _d2dContext.EndDraw().CheckError();
-
-        histAlpha.GetValue((uint)HistogramProperties.HistogramOutput, PropertyType.Blob, alphaHist, (uint)(bins * sizeof(float)));
-      }
-
-      float opaqueFraction = alphaHist[bins - 1];
-      float totalWeight = 0f;
-      for (int i = 0; i < bins; i++) {
-        totalWeight += alphaHist[i];
-      }
-
-      if (totalWeight > 0.001f && (opaqueFraction / totalWeight) < 0.999f) {
-        return MaskChannelMode.AlphaChannel;
-      }
-
-      float* lumHist = stackalloc float[bins];
-      using (ID2D1Effect lumEffect = new(_d2dContext.CreateEffect(EffectGuids.LuminanceToAlpha)))
-      using (ID2D1Effect histLum = new(_d2dContext.CreateEffect(EffectGuids.Histogram))) {
-        lumEffect.SetInput(0, gpuBitmap, true);
-        histLum.SetInputEffect(0, lumEffect);
-        SetEffectProp(histLum, (uint)HistogramProperties.NumBins, (uint)bins);
-        SetEffectProp(histLum, (uint)HistogramProperties.ChannelSelect, (uint)ChannelSelector.A);
-
-        _d2dContext.Target = scratch1x1;
-        _d2dContext.BeginDraw();
-        using (ID2D1Image histOut = histLum.Output) {
-          _d2dContext.DrawImage(histOut);
-        }
-        _d2dContext.EndDraw().CheckError();
-
-        histLum.GetValue((uint)HistogramProperties.HistogramOutput, PropertyType.Blob, lumHist, (uint)(bins * sizeof(float)));
-      }
-
-      int minNonEmptyBin = -1;
-      int maxNonEmptyBin = -1;
-      float weightedSum = 0f;
-      float lumTotal = 0f;
-      for (int i = 0; i < bins; i++) {
-        float binVal = lumHist[i];
-        if (binVal > 0.002f) {
-          if (minNonEmptyBin < 0)
-            minNonEmptyBin = i;
-          maxNonEmptyBin = i;
-        }
-        float binCenter = (i + 0.5f) / bins;
-        weightedSum += binVal * binCenter;
-        lumTotal += binVal;
-      }
-
-      bool hasLuminanceContrast = minNonEmptyBin >= 0 && (maxNonEmptyBin - minNonEmptyBin) >= 2;
-      if (!hasLuminanceContrast) {
-        return MaskChannelMode.AlphaChannel;
-      }
-
-      if (lumTotal > 0.001f) {
-        float meanLuminance = weightedSum / lumTotal;
-        return meanLuminance > 0.5f
-            ? MaskChannelMode.LuminanceBlackDims
-            : MaskChannelMode.LuminanceWhiteDims;
-      }
-
-      return headerSupportsAlpha ? MaskChannelMode.AlphaChannel : MaskChannelMode.LuminanceWhiteDims;
-    } catch {
-      return headerSupportsAlpha ? MaskChannelMode.AlphaChannel : MaskChannelMode.LuminanceWhiteDims;
-    } finally {
-      _d2dContext.Target = prevTarget;
-      prevTarget?.Dispose();
-    }
-  }
-
-  private void SaveBitmapToPng(ID2D1Bitmap1 bitmap, int pixelWidth, int pixelHeight, string outputPngPath, List<string> warnings) {
-    if (_d2dDevice is null || pixelWidth <= 0 || pixelHeight <= 0) {
-      return;
-    }
-
-    string tempPath = string.Empty;
-    try {
-      string fullPath = Path.GetFullPath(outputPngPath);
-      string? dir = Path.GetDirectoryName(fullPath);
-      if (!string.IsNullOrEmpty(dir)) {
-        Directory.CreateDirectory(dir);
-      }
-
-      tempPath = $"{fullPath}.tmp";
-      using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
-      using (var wicFactory = new Vortice.WIC.IWICImagingFactory())
-      using (Vortice.WIC.IWICImagingFactory2 wicFactory2 = wicFactory.QueryInterface<Vortice.WIC.IWICImagingFactory2>())
-      using (Vortice.WIC.IWICImageEncoder imageEncoder = wicFactory2.CreateImageEncoder(_d2dDevice))
-      using (Vortice.WIC.IWICBitmapEncoder pngEncoder = wicFactory.CreateEncoder(Vortice.WIC.ContainerFormatGuids.Png)) {
-        pngEncoder.Initialize(fs, Vortice.WIC.BitmapEncoderCacheOption.NoCache);
-        using Vortice.WIC.IWICBitmapFrameEncode frame = pngEncoder.CreateNewFrame(out SharpGen.Runtime.Win32.IPropertyBag2? props);
-        using (props) {
-          frame.Initialize(props);
-        }
-
-        var imageParams = new Vortice.WIC.WICImageParameters {
-          PixelFormat = new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
-          DpiX = 96f,
-          DpiY = 96f,
-          Top = 0f,
-          Left = 0f,
-          PixelWidth = (uint)pixelWidth,
-          PixelHeight = (uint)pixelHeight
-        };
-
-        imageEncoder.WriteFrame(bitmap, frame, ref imageParams);
-        frame.Commit();
-        pngEncoder.Commit();
-      }
-
-      File.Move(tempPath, fullPath, overwrite: true);
-    } catch (Exception ex) {
-      if (!string.IsNullOrEmpty(tempPath)) {
-        try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* Best effort */ }
-      }
-      warnings.Add($"Failed to save baked_overlay.png: {ex.Message}");
     }
   }
 

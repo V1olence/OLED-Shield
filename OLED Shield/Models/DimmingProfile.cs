@@ -122,6 +122,18 @@ public sealed class DimmingProfile {
   [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
   public string? BoundWindowTitlePattern { get; set; }
 
+  [JsonIgnore]
+  public bool HasBakedMetadata => BakedWidth != 0 || BakedHeight != 0 || BakedRegionWidth != 0 || BakedRegionHeight != 0;
+
+  public void ClearBakedMetadata() {
+    BakedWidth = 0;
+    BakedHeight = 0;
+    BakedRegionX = 0;
+    BakedRegionY = 0;
+    BakedRegionWidth = 0;
+    BakedRegionHeight = 0;
+  }
+
   public void SanitizeForProfileSave() {
     if (MasterDimmingStrength is { } legacyStrength) {
       GlobalDimmingStrength = Math.Clamp(legacyStrength, 0.0, 1.0);

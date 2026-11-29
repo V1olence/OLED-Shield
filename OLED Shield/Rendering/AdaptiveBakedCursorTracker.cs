@@ -1,19 +1,16 @@
 using System.Diagnostics;
 using OledShield.Abstractions;
 using OledShield.Models;
-using Windows.Win32;
-using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace OledShield.Rendering;
 
 /// <summary>
 /// Adaptive zero-allocation cursor hover tracker (<see cref="ICursorTracker"/>):
 /// - Uses atomic 64-bit packed <see cref="PixelRect"/> bounds and <see cref="ReadOnlySpan{T}"/> region checks.
-/// - Filters 3D game <c>ClipCursor</c> capture boxes, <c>SetCursorPos</c> center-snap loops, and ±2 px sensor jitter.
-/// - Paces active fade steps at 50 Hz with a 1.2% opacity delta floor to avoid DWM contention in VRR games,
-///   suspending to 0 Hz immediately when target opacity is reached, and restoring 1.0 opacity cleanly on <see cref="Stop"/>.
+/// - Delegates 3D game cursor-lock filtering and smoothstep math to <see cref="GameAwareCursorSampler"/>.
+/// - Paces active fade steps at 50 Hz with a 1.2% opacity delta floor, suspending to 0 Hz when idle.
 /// </summary>
-public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker {
+public sealed class AdaptiveBakedCursorTracker : ICursorTracker {
   private const int ActiveFadeFrameIntervalMs = 20;
   private const int NearRegionPollMs = 25;
   private const int OutsideRegionPollMs = 140;
@@ -21,9 +18,7 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker {
   private const int StationaryMaxPollMs = 400;
   private const int HiddenCursorPollMs = 400;
   private const int BoundsPaddingPx = 96;
-  private const int MicroJitterDeadzonePx = 2;
   private const float MinOpacityStepDelta = 0.012f;
-  private static readonly uint CursorInfoByteSize = (uint)sizeof(CURSORINFO);
 
   private readonly object _sync = new();
   private PixelRect[] _hitRegions = new PixelRect[8];
@@ -57,13 +52,10 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker {
     bool shouldStop = false;
     lock (_sync) {
       _monitor = monitor;
-      _fadeOutDelaySec = Math.Clamp(fadeOutDelayMs, 0, 5000) / 1000.0;
-      _fadeInDelaySec = Math.Clamp(fadeInDelayMs, 0, 5000) / 1000.0;
-      _fadeDurationSec = Math.Clamp(fadeDurationMs, 50, 3000) / 1000.0;
-
-      int centerX = monitor.Left + (monitor.Width / 2);
-      int centerY = monitor.Top + (monitor.Height / 2);
-      Volatile.Write(ref _packedMonitorCenter, ((long)(uint)centerX) | ((long)(uint)centerY << 32));
+      Volatile.Write(ref _fadeOutDelaySec, Math.Clamp(fadeOutDelayMs, 0, 5000) / 1000.0);
+      Volatile.Write(ref _fadeInDelaySec, Math.Clamp(fadeInDelayMs, 0, 5000) / 1000.0);
+      Volatile.Write(ref _fadeDurationSec, Math.Clamp(fadeDurationMs, 50, 3000) / 1000.0);
+      Volatile.Write(ref _packedMonitorCenter, GameAwareCursorSampler.PackMonitorCenter(monitor));
 
       if (_hitRegions.Length < monitorLocalRegions.Length) {
         _hitRegions = new PixelRect[Math.Max(monitorLocalRegions.Length, _hitRegions.Length * 2)];
@@ -97,8 +89,9 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker {
   }
 
   public void Start() {
-    if (_disposed)
+    if (_disposed) {
       return;
+    }
 
     lock (_sync) {
       if (_isRunning || _regionCount == 0 || _monitor is null) {
@@ -135,11 +128,11 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker {
     }
 
     if (signalToSet is not null) {
-      signalToSet.Set();
+      // Worker thread owns stopSignal.Dispose() in its finally block to prevent ObjectDisposedException on timeout.
+      try { signalToSet.Set(); } catch (ObjectDisposedException) { /* Worker already exited and disposed signal */ }
       if (threadToJoin is not null && threadToJoin != Thread.CurrentThread) {
         threadToJoin.Join(millisecondsTimeout: 150);
       }
-      signalToSet.Dispose();
     }
 
     if (_wasRevealedBeforeStop) {
@@ -149,8 +142,14 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker {
   }
 
   private void WorkerEntryPoint(object? state) {
-    if (state is ManualResetEventSlim stopSignal) {
+    if (state is not ManualResetEventSlim stopSignal) {
+      return;
+    }
+
+    try {
       WorkerLoop(stopSignal);
+    } finally {
+      stopSignal.Dispose();
     }
   }
 
@@ -179,29 +178,18 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker {
       }
 
       long nowTicks = Stopwatch.GetTimestamp();
-      var cursorInfo = new CURSORINFO { cbSize = CursorInfoByteSize };
-      bool cursorVisible = PInvoke.GetCursorInfo(ref cursorInfo) &&
-                           (cursorInfo.flags & CURSORINFO_FLAGS.CURSOR_SHOWING) != 0;
+      GameAwareCursorSampler.CursorSample sample = GameAwareCursorSampler.Sample(
+          Volatile.Read(ref _packedMonitorCenter),
+          ref centerLock);
 
-      int screenX = cursorVisible ? cursorInfo.ptScreenPos.X : int.MinValue;
-      int screenY = cursorVisible ? cursorInfo.ptScreenPos.Y : int.MinValue;
+      bool cursorUsable = sample.IsUsable;
+      int screenX = sample.ScreenX;
+      int screenY = sample.ScreenY;
 
-      bool lockedByGame = false;
-      if (cursorVisible) {
-        long packedCenter = Volatile.Read(ref _packedMonitorCenter);
-        int monCenterX = (int)(uint)(packedCenter & 0xFFFFFFFF);
-        int monCenterY = (int)(uint)((ulong)packedCenter >> 32);
-        lockedByGame = IndependentLayerHoverController.IsCursorClippedToGameCaptureBox() ||
-                       centerLock.UpdateAndCheckLocked(screenX, screenY, monCenterX, monCenterY);
-      } else {
-        centerLock.Reset();
-      }
-
-      bool cursorUsable = cursorVisible && !lockedByGame;
       bool cursorMoved = cursorUsable &&
                          (anchorX == int.MinValue ||
-                          Math.Abs(screenX - anchorX) > MicroJitterDeadzonePx ||
-                          Math.Abs(screenY - anchorY) > MicroJitterDeadzonePx);
+                          Math.Abs(screenX - anchorX) > GameAwareCursorSampler.MicroJitterDeadzonePx ||
+                          Math.Abs(screenY - anchorY) > GameAwareCursorSampler.MicroJitterDeadzonePx);
 
       if (!isFadeAnimating && !hasPendingDelay && !cursorMoved && (!desiredRevealed || cursorUsable)) {
         sleepMs = cursorUsable
@@ -231,7 +219,10 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker {
       bool isHovered = insidePadded && HitTestRegions(screenX, screenY, out localX, out localY);
 
       if (isHovered != desiredRevealed) {
-        double requiredDelay = isHovered ? _fadeOutDelaySec : _fadeInDelaySec;
+        double requiredDelay = isHovered
+            ? Volatile.Read(ref _fadeOutDelaySec)
+            : Volatile.Read(ref _fadeInDelaySec);
+
         if (!hasPendingDelay || pendingTargetRevealed != isHovered) {
           hasPendingDelay = true;
           pendingTargetRevealed = isHovered;
@@ -244,7 +235,7 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker {
           hasPendingDelay = false;
           animFromOpacity = currentOpacity;
           animTargetOpacity = isHovered ? 0f : 1f;
-          animDurationSec = _fadeDurationSec * Math.Abs(animTargetOpacity - animFromOpacity);
+          animDurationSec = Volatile.Read(ref _fadeDurationSec) * Math.Abs(animTargetOpacity - animFromOpacity);
           animStartTicks = nowTicks;
           isFadeAnimating = animDurationSec > 0.005;
 
@@ -266,9 +257,10 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker {
           currentOpacity = animTargetOpacity;
           isFadeAnimating = false;
         } else {
-          double u = Math.Clamp(elapsed / animDurationSec, 0.0, 1.0);
-          double smooth = u * u * (3.0 - (2.0 * u));
-          currentOpacity = (float)Math.Clamp(animFromOpacity + ((animTargetOpacity - animFromOpacity) * smooth), 0.0, 1.0);
+          currentOpacity = GameAwareCursorSampler.SmoothStepLerp(
+              animFromOpacity,
+              animTargetOpacity,
+              elapsed / animDurationSec);
         }
 
         if (finished || MathF.Abs(currentOpacity - lastEmittedOpacity) >= MinOpacityStepDelta) {
@@ -327,8 +319,9 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker {
   }
 
   public void Dispose() {
-    if (_disposed)
+    if (_disposed) {
       return;
+    }
     _disposed = true;
     Stop();
   }

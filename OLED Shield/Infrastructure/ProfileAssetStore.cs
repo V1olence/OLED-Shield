@@ -150,6 +150,41 @@ internal sealed class ProfileAssetStore {
     }
   }
 
+  public void CleanupUnusedMaskFiles(DimmingProfile previousProfile, DimmingProfile savedProfile) {
+    string masksDir = Path.GetFullPath(_paths.GetMasksDirectory(savedProfile.Name));
+    string masksDirWithSep = ProfilePathPolicy.EnsureTrailingSeparator(masksDir);
+
+    var stillUsedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (MaskRegionLayer layer in savedProfile.Layers) {
+      if (string.IsNullOrWhiteSpace(layer.PngFilePath)) {
+        continue;
+      }
+
+      string resolved = ResolveLayerMaskPath(savedProfile.Name, layer.PngFilePath);
+      stillUsedPaths.Add(Path.GetFullPath(resolved));
+    }
+
+    foreach (MaskRegionLayer oldLayer in previousProfile.Layers) {
+      if (string.IsNullOrWhiteSpace(oldLayer.PngFilePath)) {
+        continue;
+      }
+
+      string resolvedOld = Path.GetFullPath(ResolveLayerMaskPath(savedProfile.Name, oldLayer.PngFilePath));
+      if (!resolvedOld.StartsWith(masksDirWithSep, StringComparison.OrdinalIgnoreCase) ||
+          stillUsedPaths.Contains(resolvedOld)) {
+        continue;
+      }
+
+      try {
+        if (File.Exists(resolvedOld)) {
+          File.Delete(resolvedOld);
+        }
+      } catch (Exception ex) {
+        Debug.WriteLine($"[ProfileAssetStore] Failed to delete unused mask '{resolvedOld}': {ex.Message}");
+      }
+    }
+  }
+
   private static void DeleteExistingPreviewBackgroundFiles(string profileDir, string? keepFilePath) {
     if (!Directory.Exists(profileDir)) {
       return;

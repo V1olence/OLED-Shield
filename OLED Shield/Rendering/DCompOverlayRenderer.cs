@@ -121,28 +121,8 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
   internal bool RetainSelfTestReadbackTexture { get; set; }
   internal bool IsEditSwapChainAllocated => _editSwapChain is not null;
 
-  /// <summary>
-  /// Queries WDDM kernel per-process local GPU video memory usage via <see cref="IDXGIAdapter3.QueryVideoMemoryInfo"/>.
-  /// </summary>
-  internal long QueryProcessVramBytes() {
-    if (_d3dDevice is null) {
-      return 0;
-    }
-
-    try {
-      using IDXGIDevice dxgiDevice = _d3dDevice.QueryInterface<IDXGIDevice>();
-      using IDXGIAdapter adapter = dxgiDevice.GetAdapter();
-      using IDXGIAdapter3? adapter3 = adapter.QueryInterfaceOrNull<IDXGIAdapter3>();
-      if (adapter3 is not null) {
-        QueryVideoMemoryInfo memInfo = adapter3.QueryVideoMemoryInfo(0, MemorySegmentGroup.Local);
-        return (long)memInfo.CurrentUsage;
-      }
-    } catch {
-      // Fallback on software/WARP adapters
-    }
-
-    return ActiveRuntimeVramBytesEstimate;
-  }
+  internal long QueryProcessVramBytes() =>
+      GpuDiagnosticsHelper.QueryProcessVramBytes(_d3dDevice, ActiveRuntimeVramBytesEstimate);
 
   internal long ActiveRuntimeVramBytesEstimate {
     get {
@@ -237,8 +217,8 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
 
       if (!bakeResult.HasContent || bakeResult.Texture is null) {
         ClearBakedOverlay();
-        ResetProfileBakeRegion(profile);
-        DeleteFileBestEffort(outputBakedPngPath);
+        profile.ClearBakedMetadata();
+        D2DPngExporter.DeleteFileBestEffort(outputBakedPngPath);
         return warnings;
       }
 
@@ -320,7 +300,9 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
       UploadBitmapToBakedCompSurface(loadedGpuBitmap, regionX, regionY, expectedRegionWidth, expectedRegionHeight);
 
       if (RetainSelfTestReadbackTexture) {
-        PopulateSelfTestReadbackFromBitmap(loadedGpuBitmap, expectedRegionWidth, expectedRegionHeight);
+        DisposeAndNull(ref _selfTestReadbackTexture);
+        _selfTestReadbackTexture = GpuDiagnosticsHelper.CreateReadbackTextureFromBitmap(
+            _d3dDevice, _d2dContext, loadedGpuBitmap, expectedRegionWidth, expectedRegionHeight);
       }
 
       AttachBakedVisualTree();
@@ -472,15 +454,7 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
     ReleaseEditSwapChain(commitImmediately: false);
 
     List<MaskRegionLayer> allLayers = profile.Layers;
-    bool anyEnabled = false;
-    for (int i = 0; i < allLayers.Count; i++) {
-      if (allLayers[i].IsEnabled && !string.IsNullOrWhiteSpace(allLayers[i].PngFilePath)) {
-        anyEnabled = true;
-        break;
-      }
-    }
-
-    if (!anyEnabled) {
+    if (!LayerBoundsCalculator.HasAnyEnabledLayer(allLayers)) {
       CommitIfDirty();
       TrimGpuResources();
       return warnings;
@@ -510,24 +484,9 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
           layer.CachedImageWidth = imageInfo.Width;
           layer.CachedImageHeight = imageInfo.Height;
 
-          (float scaleX, float scaleY, float uniformScale) = layer.ComputeScaleForMonitor(_width, _height);
-          float scaledOffsetX = layer.OffsetX * scaleX;
-          float scaledOffsetY = layer.OffsetY * scaleY;
-          float scaledW = imageInfo.Width * scaleX;
-          float scaledH = imageInfo.Height * scaleY;
-
-          int baseFeatherSizePx = layer.ResolveEffectiveFeatherSize(profile.GlobalFeatherSizePx);
-          int scaledFeatherSizePx = (int)MathF.Round(baseFeatherSizePx * uniformScale);
-          float featherStrength = (float)layer.ResolveEffectiveFeatherStrength(profile.GlobalFeatherStrength);
-          bool useFeather = scaledFeatherSizePx > 0 && featherStrength > 0.005f;
-          int pad = useFeather ? (int)MathF.Ceiling(scaledFeatherSizePx * 2.5f) + 4 : 0;
-
-          var surfBounds = new PixelRect(
-              (int)MathF.Floor(scaledOffsetX) - pad,
-              (int)MathF.Floor(scaledOffsetY) - pad,
-              (int)MathF.Ceiling(scaledOffsetX + scaledW) + pad,
-              (int)MathF.Ceiling(scaledOffsetY + scaledH) + pad).Clamp(_width, _height);
-
+          LayerBoundsCalculator.ScaledLayerMetrics metrics = LayerBoundsCalculator.ComputeMetrics(
+              layer, profile, _width, _height, imageInfo.Width, imageInfo.Height);
+          PixelRect surfBounds = metrics.ClampedSurfaceBounds;
           if (surfBounds.IsEmpty) {
             continue;
           }
@@ -542,6 +501,8 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
               out IDCompositionSurface surface).CheckError();
 
           bool begun = false;
+          IDCompositionVisual? visual = null;
+          IDCompositionEffectGroup? effectGroup = null;
           try {
             using IDXGISurface dxgiSurface = surface.BeginDraw<IDXGISurface>(null, out Int2 updateOffset);
             begun = true;
@@ -556,14 +517,14 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
             Result drawHr = _bakePipeline.RenderSingleLayerOntoTarget(
                 surfTargetBmp,
                 gpuBmp,
-                scaleX,
-                scaleY,
-                scaledOffsetX - surfBounds.Left + updateOffset.X,
-                scaledOffsetY - surfBounds.Top + updateOffset.Y,
+                metrics.ScaleX,
+                metrics.ScaleY,
+                metrics.ScaledOffsetX - surfBounds.Left + updateOffset.X,
+                metrics.ScaledOffsetY - surfBounds.Top + updateOffset.Y,
                 MaskChannelMode.AlphaChannel,
                 effectiveDimming,
-                scaledFeatherSizePx,
-                featherStrength);
+                metrics.ScaledFeatherSizePx,
+                metrics.FeatherStrength);
 
             if (IsDeviceLost(drawHr)) {
               surface.EndDraw();
@@ -577,8 +538,8 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
             surface.EndDraw().CheckError();
             begun = false;
 
-            _dCompDevice.CreateVisual(out IDCompositionVisual visual).CheckError();
-            _dCompDevice.CreateEffectGroup(out IDCompositionEffectGroup effectGroup).CheckError();
+            _dCompDevice.CreateVisual(out visual).CheckError();
+            _dCompDevice.CreateEffectGroup(out effectGroup).CheckError();
 
             visual.SetOffsetX(surfBounds.Left).CheckError();
             visual.SetOffsetY(surfBounds.Top).CheckError();
@@ -603,6 +564,8 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
             if (begun) {
               try { surface.EndDraw(); } catch { /* Best effort */ }
             }
+            effectGroup?.Dispose();
+            visual?.Dispose();
             surface.Dispose();
             throw;
           }
@@ -956,81 +919,10 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
     DisposeAndNull(ref _editSwapChain);
   }
 
-  private void PopulateSelfTestReadbackFromBitmap(ID2D1Bitmap1 bitmap, int width, int height) {
-    if (_d3dDevice is null || _d2dContext is null) {
-      return;
-    }
-
-    DisposeAndNull(ref _selfTestReadbackTexture);
-    var desc = new Texture2DDescription {
-      Width = (uint)width,
-      Height = (uint)height,
-      MipLevels = 1,
-      ArraySize = 1,
-      Format = Format.B8G8R8A8_UNorm,
-      SampleDescription = new SampleDescription(1, 0),
-      Usage = ResourceUsage.Default,
-      BindFlags = BindFlags.RenderTarget | BindFlags.ShaderResource,
-      CPUAccessFlags = CpuAccessFlags.None,
-      MiscFlags = ResourceOptionFlags.None
-    };
-
-    _selfTestReadbackTexture = _d3dDevice.CreateTexture2D(desc);
-    using IDXGISurface dxgi = _selfTestReadbackTexture.QueryInterface<IDXGISurface>();
-    var targetProps = new BitmapProperties1(
-        new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
-        96f,
-        96f,
-        BitmapOptions.Target);
-    using ID2D1Bitmap1 targetBmp = _d2dContext.CreateBitmapFromDxgiSurface(dxgi, targetProps);
-    _d2dContext.Target = targetBmp;
-    _d2dContext.BeginDraw();
-    _d2dContext.Clear(new Color4(0f, 0f, 0f, 0f));
-    _d2dContext.DrawBitmap(bitmap, new Rect(0f, 0f, width, height), 1f, InterpolationMode.NearestNeighbor, null, null);
-    _d2dContext.EndDraw();
-    _d2dContext.Target = null;
-  }
-
-  internal unsafe (float R, float G, float B, float A) ReadBakedPixelForSelfTest(int x, int y) {
-    if (_d3dDevice is null || _d3dContext is null || _selfTestReadbackTexture is null) {
-      throw new InvalidOperationException("Self-test readback texture is not available (set RetainSelfTestReadbackTexture = true).");
-    }
-
-    int rx = x - _bakedRegionX;
-    int ry = y - _bakedRegionY;
-    if (rx < 0 || ry < 0 || rx >= _bakedRegionW || ry >= _bakedRegionH) {
-      return (0f, 0f, 0f, 0f);
-    }
-
-    var stagingDesc = new Texture2DDescription {
-      Width = 1,
-      Height = 1,
-      MipLevels = 1,
-      ArraySize = 1,
-      Format = Format.B8G8R8A8_UNorm,
-      SampleDescription = new SampleDescription(1, 0),
-      Usage = ResourceUsage.Staging,
-      BindFlags = BindFlags.None,
-      CPUAccessFlags = CpuAccessFlags.Read,
-      MiscFlags = ResourceOptionFlags.None
-    };
-
-    using ID3D11Texture2D staging = _d3dDevice.CreateTexture2D(stagingDesc);
-    var srcBox = new Box(rx, ry, 0, rx + 1, ry + 1, 1);
-    _d3dContext.CopySubresourceRegion(staging, 0, 0, 0, 0, _selfTestReadbackTexture, 0, srcBox);
-
-    MappedSubresource mapped = _d3dContext.Map(staging, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
-    try {
-      byte* bytePtr = (byte*)mapped.DataPointer;
-      float b = bytePtr[0] / 255f;
-      float g = bytePtr[1] / 255f;
-      float r = bytePtr[2] / 255f;
-      float a = bytePtr[3] / 255f;
-      return (r, g, b, a);
-    } finally {
-      _d3dContext.Unmap(staging, 0);
-    }
-  }
+  internal (float R, float G, float B, float A) ReadBakedPixelForSelfTest(int x, int y) =>
+      GpuDiagnosticsHelper.ReadPixel(
+          _d3dDevice, _d3dContext, _selfTestReadbackTexture,
+          _bakedRegionX, _bakedRegionY, _bakedRegionW, _bakedRegionH, x, y);
 
   private void CreateDevicePipeline() {
     ReleaseDeviceResources();
@@ -1078,87 +970,8 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
     _visualMode = VisualTreeMode.None;
   }
 
-  private void QueryOutputHdrState() {
-    IsHdrColorSpaceActive = false;
-    if (_d3dDevice is null) {
-      return;
-    }
-
-    try {
-      Windows.Win32.Foundation.RECT winRect = default;
-      bool hasWinRect = _hwnd != 0 && Windows.Win32.PInvoke.GetWindowRect(new Windows.Win32.Foundation.HWND(_hwnd), out winRect);
-      int centerX = hasWinRect ? (winRect.left + winRect.right) / 2 : 0;
-      int centerY = hasWinRect ? (winRect.top + winRect.bottom) / 2 : 0;
-
-      using IDXGIDevice dxgiDevice = _d3dDevice.QueryInterface<IDXGIDevice>();
-      using IDXGIAdapter adapter = dxgiDevice.GetAdapter();
-
-      IDXGIOutput? matchedOutput = null;
-      IDXGIOutput? fallbackOutput = null;
-
-      try {
-        for (uint idx = 0; adapter.EnumOutputs(idx, out IDXGIOutput? candidate).Success && candidate is not null; idx++) {
-          if (idx == 0) {
-            fallbackOutput = candidate;
-          }
-
-          if (hasWinRect) {
-            var bounds = candidate.Description.DesktopCoordinates;
-            if (centerX >= bounds.Left && centerX < bounds.Right &&
-                centerY >= bounds.Top && centerY < bounds.Bottom) {
-              matchedOutput = candidate;
-              if (!ReferenceEquals(candidate, fallbackOutput)) {
-                fallbackOutput?.Dispose();
-                fallbackOutput = null;
-              }
-              break;
-            }
-          }
-
-          if (!ReferenceEquals(candidate, fallbackOutput)) {
-            candidate.Dispose();
-          }
-        }
-
-        IDXGIOutput? targetOutput = matchedOutput ?? fallbackOutput;
-        if (targetOutput is not null) {
-          using IDXGIOutput6? output6 = targetOutput.QueryInterfaceOrNull<IDXGIOutput6>();
-          if (output6 is not null) {
-            ColorSpaceType cs = output6.Description1.ColorSpace;
-            IsHdrColorSpaceActive = cs is ColorSpaceType.RgbFullG2084NoneP2020 or ColorSpaceType.RgbFullG10NoneP709;
-          }
-        }
-      } finally {
-        if (!ReferenceEquals(matchedOutput, fallbackOutput)) {
-          matchedOutput?.Dispose();
-        }
-        fallbackOutput?.Dispose();
-      }
-    } catch {
-      // Ignore output enumeration errors on headless/virtual displays.
-    }
-  }
-
-  private static void ResetProfileBakeRegion(DimmingProfile profile) {
-    profile.BakedWidth = 0;
-    profile.BakedHeight = 0;
-    profile.BakedRegionX = 0;
-    profile.BakedRegionY = 0;
-    profile.BakedRegionWidth = 0;
-    profile.BakedRegionHeight = 0;
-  }
-
-  private static void DeleteFileBestEffort(string? filePath) {
-    if (string.IsNullOrWhiteSpace(filePath))
-      return;
-    try {
-      if (File.Exists(filePath)) {
-        File.Delete(filePath);
-      }
-    } catch {
-      // Best effort
-    }
-  }
+  private void QueryOutputHdrState() =>
+      IsHdrColorSpaceActive = DCompHdrDetector.IsOutputHdrActive(_d3dDevice, _hwnd);
 
   private static bool IsDeviceLost(Result hr) {
     const int DXGI_ERROR_DEVICE_REMOVED = unchecked((int)0x887A0005);
