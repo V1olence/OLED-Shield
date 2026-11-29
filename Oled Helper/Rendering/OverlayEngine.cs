@@ -127,14 +127,14 @@ public sealed class OverlayEngine : IDisposable
             }
 
             MonitorDescriptor mon = ActiveMonitor;
-            string hdrBadge = IsHdrColorSpaceActive ? "scRGB FP16" : "FP16 Linear";
+            string hdrBadge = IsHdrColorSpaceActive ? "HDR" : "SDR";
             if (ActiveProfile.UseIndependentLayers && HasIndependentLayers)
             {
                 return $"{profileBadge} Independent Layers • {mon.Width}×{mon.Height} {hdrBadge} • {IndependentLayerCount} Live Layer(s) • Hover Reveal";
             }
 
             int bakedCount = ActiveProfile.Layers.Count(l => l.IsEnabled && !string.IsNullOrWhiteSpace(l.PngFilePath));
-            return $"{profileBadge} Baked Runtime • {mon.Width}×{mon.Height} {hdrBadge} • {bakedCount} Layer(s) Flattened • 0 Edit Buffers";
+            return $"{profileBadge} Baked Runtime • {mon.Width}×{mon.Height} {hdrBadge} • {bakedCount} Layer(s) • Compact Surface";
         }
     }
 
@@ -323,6 +323,7 @@ public sealed class OverlayEngine : IDisposable
         _workingEditProfile = null;
         _isEditMode = false;
         _renderer.UnloadEditWorkspace();
+        _renderer.TrimGpuResources();
 
         SyncPresentation();
         RaiseStateChanged();
@@ -405,8 +406,13 @@ public sealed class OverlayEngine : IDisposable
             {
                 profile.BakedWidth = 0;
                 profile.BakedHeight = 0;
+                profile.BakedRegionX = 0;
+                profile.BakedRegionY = 0;
+                profile.BakedRegionWidth = 0;
+                profile.BakedRegionHeight = 0;
                 _profileRepository.SaveProfile(profile);
             }
+            _renderer.TrimGpuResources();
             _lastBakeWarning = null;
             return true;
         }
@@ -419,11 +425,16 @@ public sealed class OverlayEngine : IDisposable
         _hoverController.Clear();
         _renderer.ClearIndependentLayers();
 
-        // Fast path: load pre-baked PNG directly into 1 GPU texture without opening individual layer masks
+        // Fast path: stream pre-baked cropped PNG directly into 1 compact DirectComposition surface (zero SwapChain!)
+        int regX = profile.BakedRegionWidth > 0 ? profile.BakedRegionX : 0;
+        int regY = profile.BakedRegionHeight > 0 ? profile.BakedRegionY : 0;
+        int regW = profile.BakedRegionWidth > 0 ? profile.BakedRegionWidth : monitor.Width;
+        int regH = profile.BakedRegionHeight > 0 ? profile.BakedRegionHeight : monitor.Height;
+
         if (profile.BakedWidth == monitor.Width &&
             profile.BakedHeight == monitor.Height &&
             File.Exists(bakedPngPath) &&
-            _renderer.TryLoadBakedOverlayFromFile(bakedPngPath, _maskSource))
+            _renderer.TryLoadBakedOverlayFromFile(bakedPngPath, _maskSource, regX, regY, regW, regH))
         {
             _directBakedFileLoadCount++;
             _lastBakeWarning = null;
@@ -490,10 +501,14 @@ public sealed class OverlayEngine : IDisposable
 
         _hoverController.Configure(trackedLayers, monitor, fadeOutDelay, fadeInDelay, fadeDuration);
 
-        if (profile.BakedWidth != 0 || profile.BakedHeight != 0)
+        if (profile.BakedWidth != 0 || profile.BakedHeight != 0 || profile.BakedRegionWidth != 0)
         {
             profile.BakedWidth = 0;
             profile.BakedHeight = 0;
+            profile.BakedRegionX = 0;
+            profile.BakedRegionY = 0;
+            profile.BakedRegionWidth = 0;
+            profile.BakedRegionHeight = 0;
             _profileRepository.SaveProfile(profile);
         }
 
@@ -515,15 +530,14 @@ public sealed class OverlayEngine : IDisposable
             path => _profileRepository.ResolveLayerMaskPath(profile.Name, path),
             bakedPngPath);
 
-        if (_renderer.HasBakedTexture)
-        {
-            profile.BakedWidth = monitor.Width;
-            profile.BakedHeight = monitor.Height;
-        }
-        else
+        if (!_renderer.HasBakedTexture)
         {
             profile.BakedWidth = 0;
             profile.BakedHeight = 0;
+            profile.BakedRegionX = 0;
+            profile.BakedRegionY = 0;
+            profile.BakedRegionWidth = 0;
+            profile.BakedRegionHeight = 0;
         }
 
         _profileRepository.SaveProfile(profile);

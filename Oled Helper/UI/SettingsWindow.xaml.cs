@@ -46,6 +46,10 @@ public partial class SettingsWindow : Window
         {
             _livePreviewWindow = null;
             _viewModel.IsLivePreviewOpen = false;
+            if (_viewModel.IsOverlayEnabled)
+            {
+                Infrastructure.MemoryOptimizer.CompactAndTrimForActiveBackgroundRuntime(trimWorkingSet: false);
+            }
         };
 
         _viewModel.IsLivePreviewOpen = true;

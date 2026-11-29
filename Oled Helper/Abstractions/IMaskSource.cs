@@ -35,5 +35,5 @@ public interface IMaskSource : IDisposable
         int monitorOffsetY,
         int scaledWidthPx,
         int scaledHeightPx,
-        int maxGridDimension = 512);
+        int maxGridDimension = 256);
 }

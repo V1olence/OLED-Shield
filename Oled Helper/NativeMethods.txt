@@ -22,6 +22,8 @@ GetCursorPos
 GetCursorInfo
 CURSORINFO
 CURSORINFO_FLAGS
+GetCurrentProcess
+SetProcessWorkingSetSize
 HWND_TOPMOST
 HWND_MESSAGE
 WM_DESTROY

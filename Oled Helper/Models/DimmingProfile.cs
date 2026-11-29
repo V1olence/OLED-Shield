@@ -23,6 +23,30 @@ public sealed class DimmingProfile
     public int BakedHeight { get; set; }
 
     /// <summary>
+    /// Monitor-local X offset of the cropped non-empty <c>baked_overlay.png</c> region.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BakedRegionX { get; set; }
+
+    /// <summary>
+    /// Monitor-local Y offset of the cropped non-empty <c>baked_overlay.png</c> region.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BakedRegionY { get; set; }
+
+    /// <summary>
+    /// Width in pixels of the cropped non-empty <c>baked_overlay.png</c> region (0 = legacy full-monitor bake).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BakedRegionWidth { get; set; }
+
+    /// <summary>
+    /// Height in pixels of the cropped non-empty <c>baked_overlay.png</c> region (0 = legacy full-monitor bake).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BakedRegionHeight { get; set; }
+
+    /// <summary>
     /// Global baseline dimming intensity in [0.0, 1.0] inherited by layers without <see cref="MaskRegionLayer.OverrideDimming"/>.
     /// </summary>
     public double GlobalDimmingStrength { get; set; } = 0.65;
@@ -134,6 +158,10 @@ public sealed class DimmingProfile
         Name = Name,
         BakedWidth = BakedWidth,
         BakedHeight = BakedHeight,
+        BakedRegionX = BakedRegionX,
+        BakedRegionY = BakedRegionY,
+        BakedRegionWidth = BakedRegionWidth,
+        BakedRegionHeight = BakedRegionHeight,
         GlobalDimmingStrength = GlobalDimmingStrength,
         GlobalFeatherSizePx = GlobalFeatherSizePx,
         GlobalFeatherStrength = GlobalFeatherStrength,

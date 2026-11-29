@@ -230,7 +230,10 @@ public static class Program
                 throw new InvalidOperationException($"Overlay HWND missing required extended styles: 0x{exStyle:X8}.");
             }
 
-            var renderer = new DCompOverlayRenderer();
+            var renderer = new DCompOverlayRenderer
+            {
+                RetainSelfTestReadbackTexture = true
+            };
             var hotkeyService = new GlobalHotkeyService();
 
             using var engine = new OverlayEngine(
@@ -244,9 +247,9 @@ public static class Program
 
             engine.Initialize();
             int initialBakeGen = engine.BakeGeneration;
-            if (!engine.HasBakedTexture || engine.LoadedEditLayerBitmapCount != 0 || !File.Exists(defaultBakedPngPath))
+            if (!engine.HasBakedTexture || engine.LoadedEditLayerBitmapCount != 0 || renderer.IsEditSwapChainAllocated || !File.Exists(defaultBakedPngPath))
             {
-                throw new InvalidOperationException("Initial Baked Runtime state or Default\\baked_overlay.png missing.");
+                throw new InvalidOperationException("Initial Baked Runtime state leaked Edit SwapChain, edit bitmaps, or missed Default\\baked_overlay.png.");
             }
 
             // Verify strict JSON isolation between config.json (App Settings) and Default\profile.json (Profile only)
@@ -323,10 +326,16 @@ public static class Program
                 throw new InvalidOperationException("Gaming profile did not persist baked_overlay.png or Masks\\gaming_hud_box.png.");
             }
             (_, _, _, float aGamingInitial) = renderer.ReadBakedPixelForSelfTest(40, 40);
-            if (MathF.Abs(aGamingInitial - 0.42f) > 0.02f)
+            if (MathF.Abs(aGamingInitial - 0.42f) > 0.02f || renderer.IsEditSwapChainAllocated)
             {
-                throw new InvalidOperationException($"Gaming baked pixel mismatch: expected ~0.42, got {aGamingInitial:F3}.");
+                throw new InvalidOperationException($"Gaming baked pixel mismatch: expected ~0.42, got {aGamingInitial:F3} (SwapChainAllocated={renderer.IsEditSwapChainAllocated}).");
             }
+            // Gaming profile has a single 300x300 box on a 3840x2160 monitor: compact surface must be << 2 MB (vs 199 MB full-screen FP16)!
+            if (renderer.ActiveRuntimeVramBytesEstimate > 2_000_000)
+            {
+                throw new InvalidOperationException($"Compact Baked Surface VRAM exceeded budget: {renderer.ActiveRuntimeVramBytesEstimate} bytes (expected < 2 MB for 300x300 box).");
+            }
+            Console.WriteLine($"[PASS] Zero-SwapChain Compact Surface VRAM: 300x300 mask on 4K uses {renderer.ActiveRuntimeVramBytesEstimate / 1024.0:F1} KB VRAM (vs 199 MB previously).");
 
             // Switch Gaming -> Default -> Gaming and verify fast baked_overlay.png GPU upload (0 re-bakes) + untouched Application Settings!
             int bakeGenBeforeFastSwitch = engine.BakeGeneration;

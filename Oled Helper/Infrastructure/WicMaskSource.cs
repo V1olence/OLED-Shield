@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO;
 using OledHelper.Abstractions;
 using OledHelper.Models;
@@ -10,8 +11,8 @@ using PixelFormat = Vortice.WIC.PixelFormat;
 namespace OledHelper.Infrastructure;
 
 /// <summary>
-/// Decodes PNG/image files via WIC directly into GPU <see cref="ID2D1Bitmap1"/> textures
-/// with zero CPU pixel iteration and zero file handle locking on disk.
+/// Decodes PNG/image files via WIC directly from non-locking <see cref="FileStream"/>s into GPU
+/// <see cref="ID2D1Bitmap1"/> textures with zero Large Object Heap (LOH) allocations and zero file locking.
 /// </summary>
 public sealed class WicMaskSource : IMaskSource
 {
@@ -28,10 +29,15 @@ public sealed class WicMaskSource : IMaskSource
             throw new FileNotFoundException($"Mask image file was not found: '{fullPath}'.", fullPath);
         }
 
-        byte[] encodedBytes = File.ReadAllBytes(fullPath);
-        using var stream = new MemoryStream(encodedBytes, writable: false);
+        // CacheOnDemand reads only the PNG header metadata without loading image bytes into RAM.
+        using var stream = new FileStream(
+            fullPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: 4096);
         using var wicFactory = new IWICImagingFactory();
-        using IWICBitmapDecoder decoder = wicFactory.CreateDecoderFromStream(stream, DecodeOptions.CacheOnLoad);
+        using IWICBitmapDecoder decoder = wicFactory.CreateDecoderFromStream(stream, DecodeOptions.CacheOnDemand);
         using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
 
         int width = (int)frame.Size.Width;
@@ -60,11 +66,14 @@ public sealed class WicMaskSource : IMaskSource
             throw new FileNotFoundException($"Mask image file was not found: '{fullPath}'.", fullPath);
         }
 
-        // Read compressed bytes into memory so external editors never hit file locks.
-        byte[] encodedBytes = File.ReadAllBytes(fullPath);
-        using var stream = new MemoryStream(encodedBytes, writable: false);
+        using var stream = new FileStream(
+            fullPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: 16384);
         using var wicFactory = new IWICImagingFactory();
-        using IWICBitmapDecoder decoder = wicFactory.CreateDecoderFromStream(stream, DecodeOptions.CacheOnLoad);
+        using IWICBitmapDecoder decoder = wicFactory.CreateDecoderFromStream(stream, DecodeOptions.CacheOnDemand);
         using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
 
         int width = (int)frame.Size.Width;
@@ -92,7 +101,7 @@ public sealed class WicMaskSource : IMaskSource
             96f,
             BitmapOptions.None);
 
-        // Hardware upload directly from WIC converter to GPU texture — zero CPU pixel loops.
+        // Streams straight from FileStream -> WIC -> GPU texture; FileStream closes immediately upon return.
         return d2dContext.CreateBitmapFromWicBitmap(converter, bitmapProps);
     }
 
@@ -102,7 +111,7 @@ public sealed class WicMaskSource : IMaskSource
         int monitorOffsetY,
         int scaledWidthPx,
         int scaledHeightPx,
-        int maxGridDimension = 512)
+        int maxGridDimension = 256)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -113,10 +122,14 @@ public sealed class WicMaskSource : IMaskSource
             throw new FileNotFoundException($"Mask image file was not found: '{fullPath}'.", fullPath);
         }
 
-        byte[] encodedBytes = File.ReadAllBytes(fullPath);
-        using var stream = new MemoryStream(encodedBytes, writable: false);
+        using var stream = new FileStream(
+            fullPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: 8192);
         using var wicFactory = new IWICImagingFactory();
-        using IWICBitmapDecoder decoder = wicFactory.CreateDecoderFromStream(stream, DecodeOptions.CacheOnLoad);
+        using IWICBitmapDecoder decoder = wicFactory.CreateDecoderFromStream(stream, DecodeOptions.CacheOnDemand);
         using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
 
         int srcW = Math.Max(1, (int)frame.Size.Width);
@@ -140,23 +153,31 @@ public sealed class WicMaskSource : IMaskSource
             BitmapPaletteType.Custom);
 
         int stride = gridW * 4;
-        byte[] bgra = new byte[stride * gridH];
-        converter.CopyPixels((uint)stride, bgra);
-
-        byte[] alphaGrid = new byte[gridW * gridH];
-        for (int i = 0; i < alphaGrid.Length; i++)
+        int byteLen = stride * gridH;
+        byte[] rentedBgra = ArrayPool<byte>.Shared.Rent(byteLen);
+        try
         {
-            alphaGrid[i] = bgra[(i * 4) + 3];
-        }
+            converter.CopyPixels((uint)stride, rentedBgra.AsSpan(0, byteLen));
 
-        return new LayerAlphaHitMap(
-            monitorOffsetX,
-            monitorOffsetY,
-            Math.Max(1, scaledWidthPx),
-            Math.Max(1, scaledHeightPx),
-            gridW,
-            gridH,
-            alphaGrid);
+            byte[] alphaGrid = new byte[gridW * gridH];
+            for (int i = 0; i < alphaGrid.Length; i++)
+            {
+                alphaGrid[i] = rentedBgra[(i * 4) + 3];
+            }
+
+            return new LayerAlphaHitMap(
+                monitorOffsetX,
+                monitorOffsetY,
+                Math.Max(1, scaledWidthPx),
+                Math.Max(1, scaledHeightPx),
+                gridW,
+                gridH,
+                alphaGrid);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rentedBgra);
+        }
     }
 
     private static bool SupportsAlphaChannel(IWICImagingFactory wicFactory, IWICBitmapFrameDecode frame)
@@ -176,7 +197,6 @@ public sealed class WicMaskSource : IMaskSource
             return true;
         }
 
-        // Check palettized/indexed PNGs (e.g., 1/2/4/8-bit PNGs saved with a tRNS transparency palette).
         if (formatGuid == PixelFormat.Format1bppIndexed ||
             formatGuid == PixelFormat.Format2bppIndexed ||
             formatGuid == PixelFormat.Format4bppIndexed ||

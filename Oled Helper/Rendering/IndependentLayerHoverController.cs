@@ -9,14 +9,20 @@ using Windows.Win32.UI.WindowsAndMessaging;
 namespace OledHelper.Rendering;
 
 /// <summary>
-/// Ultra-lightweight cursor hover controller for Independent Layers Mode.
-/// Polls <c>GetCursorInfo</c> at ~30 Hz (0 mouse hooks, ignores hidden game cursors where CURSOR_SHOWING == 0),
-/// hit-tests against each layer's downscaled alpha silhouette in O(1), and triggers native DirectComposition
-/// GPU opacity animations via a single <c>Commit()</c> per transition (zero SwapChain.Present, VRR/OLED flicker-free).
+/// Zero-allocation adaptive background cursor hover controller for Independent Layers Mode.
+/// - Polls <c>GetCursorInfo</c> on a lightweight background thread (0 WPF UI-thread wakeups while idle/moving!).
+/// - Adaptive backoff: 35 ms while moving or waiting on a delay; 200 ms when mouse is stationary; 300 ms when cursor is hidden in games.
+/// - Marshals to the UI thread ONLY on the single frame a layer begins fading out or fading back in.
 /// </summary>
 public sealed class IndependentLayerHoverController : IDisposable
 {
     public sealed record TrackedLayer(Guid LayerId, LayerAlphaHitMap HitMap);
+
+    private readonly record struct PendingAnimationCommand(
+        Guid LayerId,
+        float FromOpacity,
+        float ToOpacity,
+        double DurationSeconds);
 
     private sealed class LayerHoverState
     {
@@ -49,32 +55,44 @@ public sealed class IndependentLayerHoverController : IDisposable
         }
     }
 
+    private const int ActivePollIntervalMs = 35;
+    private const int IdleMousePollIntervalMs = 200;
+    private const int HiddenCursorPollIntervalMs = 300;
+    private static readonly long IdleThresholdTicks = (long)(0.45 * Stopwatch.Frequency);
+
+    private readonly Dispatcher _dispatcher;
     private readonly IOverlayRenderer _renderer;
-    private readonly DispatcherTimer _pollTimer;
+    private readonly object _sync = new();
     private readonly List<LayerHoverState> _layers = [];
 
     private MonitorDescriptor? _monitor;
     private double _fadeOutDelaySec = 0.15;
     private double _fadeInDelaySec = 0.15;
     private double _fadeDurationSec = 0.25;
-    private bool _isRunning;
+
+    private ManualResetEventSlim? _stopSignal;
+    private Thread? _workerThread;
+    private volatile bool _isRunning;
     private bool _disposed;
 
     public IndependentLayerHoverController(Dispatcher dispatcher, IOverlayRenderer renderer)
     {
-        ArgumentNullException.ThrowIfNull(dispatcher);
+        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
-
-        _pollTimer = new DispatcherTimer(
-            TimeSpan.FromMilliseconds(33),
-            DispatcherPriority.Background,
-            OnPollTick,
-            dispatcher);
-        _pollTimer.Stop();
     }
 
     public bool IsRunning => _isRunning;
-    public int TrackedLayerCount => _layers.Count;
+
+    public int TrackedLayerCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _layers.Count;
+            }
+        }
+    }
 
     public void Configure(
         IReadOnlyList<TrackedLayer> trackedLayers,
@@ -85,22 +103,31 @@ public sealed class IndependentLayerHoverController : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        _layers.Clear();
-        _monitor = monitor;
-        _fadeOutDelaySec = Math.Clamp(fadeOutDelayMs, 0, 5000) / 1000.0;
-        _fadeInDelaySec = Math.Clamp(fadeInDelayMs, 0, 5000) / 1000.0;
-        _fadeDurationSec = Math.Clamp(fadeDurationMs, 50, 3000) / 1000.0;
-
-        foreach (TrackedLayer layer in trackedLayers)
+        bool shouldStop = false;
+        lock (_sync)
         {
-            _layers.Add(new LayerHoverState
+            _layers.Clear();
+            _monitor = monitor;
+            _fadeOutDelaySec = Math.Clamp(fadeOutDelayMs, 0, 5000) / 1000.0;
+            _fadeInDelaySec = Math.Clamp(fadeInDelayMs, 0, 5000) / 1000.0;
+            _fadeDurationSec = Math.Clamp(fadeDurationMs, 50, 3000) / 1000.0;
+
+            foreach (TrackedLayer layer in trackedLayers)
             {
-                LayerId = layer.LayerId,
-                HitMap = layer.HitMap
-            });
+                _layers.Add(new LayerHoverState
+                {
+                    LayerId = layer.LayerId,
+                    HitMap = layer.HitMap
+                });
+            }
+
+            if (_layers.Count == 0 && _isRunning)
+            {
+                shouldStop = true;
+            }
         }
 
-        if (_layers.Count == 0 && _isRunning)
+        if (shouldStop)
         {
             Stop();
         }
@@ -109,150 +136,288 @@ public sealed class IndependentLayerHoverController : IDisposable
     public void Clear()
     {
         Stop();
-        _layers.Clear();
-        _monitor = null;
+        lock (_sync)
+        {
+            _layers.Clear();
+            _monitor = null;
+        }
     }
 
     public void Start()
     {
-        if (_disposed || _layers.Count == 0 || _monitor is null)
-        {
-            return;
-        }
+        if (_disposed) return;
 
-        if (!_isRunning)
+        lock (_sync)
         {
+            if (_isRunning || _layers.Count == 0 || _monitor is null)
+            {
+                return;
+            }
+
             _isRunning = true;
-            _pollTimer.Start();
+            var stopSignal = new ManualResetEventSlim(false);
+            _stopSignal = stopSignal;
+
+            var thread = new Thread(() => WorkerLoop(stopSignal))
+            {
+                IsBackground = true,
+                Priority = ThreadPriority.BelowNormal,
+                Name = "OledHelperHoverTracker"
+            };
+            _workerThread = thread;
+            thread.Start();
         }
     }
 
     public void Stop(bool resetOpacitiesToVisible = false)
     {
-        if (_isRunning)
+        ManualResetEventSlim? signalToSet = null;
+        Thread? threadToJoin = null;
+
+        lock (_sync)
         {
-            _isRunning = false;
-            _pollTimer.Stop();
+            if (_isRunning)
+            {
+                _isRunning = false;
+                signalToSet = _stopSignal;
+                threadToJoin = _workerThread;
+                _stopSignal = null;
+                _workerThread = null;
+            }
         }
 
-        if (resetOpacitiesToVisible && _layers.Count > 0 && _renderer.HasIndependentLayers)
+        if (signalToSet is not null)
         {
-            bool changed = false;
-            foreach (LayerHoverState state in _layers)
+            signalToSet.Set();
+            if (threadToJoin is not null && threadToJoin != Thread.CurrentThread)
             {
-                state.PendingSinceTicks = null;
-                if (state.DesiredRevealed || state.AnimTo < 0.999f)
+                threadToJoin.Join(millisecondsTimeout: 150);
+            }
+            signalToSet.Dispose();
+        }
+
+        if (resetOpacitiesToVisible && _renderer.HasIndependentLayers)
+        {
+            List<Guid>? toReset = null;
+            lock (_sync)
+            {
+                foreach (LayerHoverState state in _layers)
                 {
-                    state.DesiredRevealed = false;
-                    state.AnimFrom = 1f;
-                    state.AnimTo = 1f;
-                    state.AnimDurationSec = 0;
-                    _renderer.SetIndependentLayerOpacity(state.LayerId, 1f, commit: false);
-                    changed = true;
+                    state.PendingSinceTicks = null;
+                    if (state.DesiredRevealed || state.AnimTo < 0.999f)
+                    {
+                        state.DesiredRevealed = false;
+                        state.AnimFrom = 1f;
+                        state.AnimTo = 1f;
+                        state.AnimDurationSec = 0;
+                        toReset ??= [];
+                        toReset.Add(state.LayerId);
+                    }
                 }
             }
 
-            if (changed)
+            if (toReset is { Count: > 0 })
             {
-                _renderer.CommitComposition();
+                void ApplyReset()
+                {
+                    if (_disposed || !_renderer.HasIndependentLayers) return;
+                    foreach (Guid id in toReset)
+                    {
+                        _renderer.SetIndependentLayerOpacity(id, 1f, commit: false);
+                    }
+                    _renderer.CommitComposition();
+                }
+
+                if (_dispatcher.CheckAccess())
+                {
+                    ApplyReset();
+                }
+                else
+                {
+                    _dispatcher.BeginInvoke(ApplyReset);
+                }
             }
         }
     }
 
-    private void OnPollTick(object? sender, EventArgs e)
+    private void WorkerLoop(ManualResetEventSlim stopSignal)
     {
-        if (_disposed || !_isRunning || _monitor is null || _layers.Count == 0 || !_renderer.HasIndependentLayers)
+        int lastX = int.MinValue;
+        int lastY = int.MinValue;
+        long lastMoveTicks = Stopwatch.GetTimestamp();
+        int currentSleepMs = ActivePollIntervalMs;
+
+        while (!stopSignal.Wait(currentSleepMs))
+        {
+            if (!_isRunning || _disposed)
+            {
+                break;
+            }
+
+            long nowTicks = Stopwatch.GetTimestamp();
+            var cursorInfo = new CURSORINFO { cbSize = (uint)Marshal.SizeOf<CURSORINFO>() };
+            bool cursorVisible = PInvoke.GetCursorInfo(ref cursorInfo) &&
+                                 (cursorInfo.flags & CURSORINFO_FLAGS.CURSOR_SHOWING) != 0;
+
+            int screenX = cursorVisible ? cursorInfo.ptScreenPos.X : 0;
+            int screenY = cursorVisible ? cursorInfo.ptScreenPos.Y : 0;
+
+            if (cursorVisible && (screenX != lastX || screenY != lastY))
+            {
+                lastX = screenX;
+                lastY = screenY;
+                lastMoveTicks = nowTicks;
+            }
+
+            List<PendingAnimationCommand>? commands = EvaluateCore(
+                cursorVisible,
+                screenX,
+                screenY,
+                nowTicks,
+                out bool anyPendingDelay);
+
+            if (commands is { Count: > 0 })
+            {
+                List<PendingAnimationCommand> batch = commands;
+                _dispatcher.BeginInvoke(() => ApplyAnimationsOnUiThread(batch));
+            }
+
+            if (anyPendingDelay || (cursorVisible && (nowTicks - lastMoveTicks) < IdleThresholdTicks))
+            {
+                currentSleepMs = ActivePollIntervalMs;
+            }
+            else if (!cursorVisible)
+            {
+                currentSleepMs = HiddenCursorPollIntervalMs;
+            }
+            else
+            {
+                currentSleepMs = IdleMousePollIntervalMs;
+            }
+        }
+    }
+
+    private void ApplyAnimationsOnUiThread(List<PendingAnimationCommand> batch)
+    {
+        if (_disposed || !_renderer.HasIndependentLayers)
         {
             return;
         }
 
-        var cursorInfo = new CURSORINFO { cbSize = (uint)Marshal.SizeOf<CURSORINFO>() };
-        bool cursorVisible = PInvoke.GetCursorInfo(ref cursorInfo) &&
-                             (cursorInfo.flags & CURSORINFO_FLAGS.CURSOR_SHOWING) != 0;
+        foreach (PendingAnimationCommand cmd in batch)
+        {
+            _renderer.AnimateIndependentLayerOpacity(
+                cmd.LayerId,
+                cmd.FromOpacity,
+                cmd.ToOpacity,
+                cmd.DurationSeconds,
+                commit: false);
+        }
 
-        int screenX = cursorVisible ? cursorInfo.ptScreenPos.X : 0;
-        int screenY = cursorVisible ? cursorInfo.ptScreenPos.Y : 0;
-
-        EvaluateAtCursor(cursorVisible, screenX, screenY, Stopwatch.GetTimestamp());
+        _renderer.CommitComposition();
     }
 
     internal float GetLayerOpacityForSelfTest(Guid layerId, long? nowTicks = null)
     {
-        LayerHoverState? state = _layers.FirstOrDefault(l => l.LayerId == layerId);
-        return state is null ? 1f : state.EvaluateCurrentOpacity(nowTicks ?? Stopwatch.GetTimestamp());
+        lock (_sync)
+        {
+            LayerHoverState? state = _layers.FirstOrDefault(l => l.LayerId == layerId);
+            return state is null ? 1f : state.EvaluateCurrentOpacity(nowTicks ?? Stopwatch.GetTimestamp());
+        }
     }
 
     internal bool GetLayerDesiredRevealedForSelfTest(Guid layerId)
     {
-        LayerHoverState? state = _layers.FirstOrDefault(l => l.LayerId == layerId);
-        return state is { DesiredRevealed: true };
+        lock (_sync)
+        {
+            LayerHoverState? state = _layers.FirstOrDefault(l => l.LayerId == layerId);
+            return state is { DesiredRevealed: true };
+        }
     }
 
     internal void EvaluateAtCursor(bool isCursorVisible, int screenX, int screenY, long nowTicks)
     {
-        if (_monitor is null || _layers.Count == 0 || !_renderer.HasIndependentLayers)
+        List<PendingAnimationCommand>? commands = EvaluateCore(isCursorVisible, screenX, screenY, nowTicks, out _);
+        if (commands is { Count: > 0 })
         {
-            return;
-        }
-
-        MonitorDescriptor mon = _monitor;
-        bool onMonitor = isCursorVisible &&
-                         screenX >= mon.Left && screenX < mon.Right &&
-                         screenY >= mon.Top && screenY < mon.Bottom;
-
-        int localX = screenX - mon.Left;
-        int localY = screenY - mon.Top;
-        bool anyAnimationStarted = false;
-
-        foreach (LayerHoverState state in _layers)
-        {
-            bool isHovered = onMonitor && state.HitMap.ContainsMonitorPoint(localX, localY);
-
-            if (isHovered == state.DesiredRevealed)
+            if (_dispatcher.CheckAccess())
             {
-                // Already in (or animating toward) the matching state; cancel any pending reversal delay.
+                ApplyAnimationsOnUiThread(commands);
+            }
+            else
+            {
+                _dispatcher.Invoke(() => ApplyAnimationsOnUiThread(commands));
+            }
+        }
+    }
+
+    private List<PendingAnimationCommand>? EvaluateCore(
+        bool isCursorVisible,
+        int screenX,
+        int screenY,
+        long nowTicks,
+        out bool anyPendingDelay)
+    {
+        anyPendingDelay = false;
+        List<PendingAnimationCommand>? commands = null;
+
+        lock (_sync)
+        {
+            if (_monitor is null || _layers.Count == 0 || !_renderer.HasIndependentLayers)
+            {
+                return null;
+            }
+
+            MonitorDescriptor mon = _monitor;
+            bool onMonitor = isCursorVisible &&
+                             screenX >= mon.Left && screenX < mon.Right &&
+                             screenY >= mon.Top && screenY < mon.Bottom;
+
+            int localX = screenX - mon.Left;
+            int localY = screenY - mon.Top;
+
+            foreach (LayerHoverState state in _layers)
+            {
+                bool isHovered = onMonitor && state.HitMap.ContainsMonitorPoint(localX, localY);
+
+                if (isHovered == state.DesiredRevealed)
+                {
+                    state.PendingSinceTicks = null;
+                    continue;
+                }
+
+                double requiredDelaySec = isHovered ? _fadeOutDelaySec : _fadeInDelaySec;
+
+                if (state.PendingSinceTicks is null || state.PendingTargetRevealed != isHovered)
+                {
+                    state.PendingSinceTicks = nowTicks;
+                    state.PendingTargetRevealed = isHovered;
+                }
+
+                double waitedSec = (nowTicks - state.PendingSinceTicks.Value) / (double)Stopwatch.Frequency;
+                if (waitedSec < requiredDelaySec)
+                {
+                    anyPendingDelay = true;
+                    continue;
+                }
+
+                float currentOpacity = state.EvaluateCurrentOpacity(nowTicks);
+                float targetOpacity = isHovered ? 0f : 1f;
+                double scaledDurationSec = _fadeDurationSec * Math.Abs(targetOpacity - currentOpacity);
+
+                state.AnimFrom = currentOpacity;
+                state.AnimTo = targetOpacity;
+                state.AnimStartTicks = nowTicks;
+                state.AnimDurationSec = scaledDurationSec;
+                state.DesiredRevealed = isHovered;
                 state.PendingSinceTicks = null;
-                continue;
+
+                commands ??= [];
+                commands.Add(new PendingAnimationCommand(state.LayerId, currentOpacity, targetOpacity, scaledDurationSec));
             }
-
-            double requiredDelaySec = isHovered ? _fadeOutDelaySec : _fadeInDelaySec;
-
-            if (state.PendingSinceTicks is null || state.PendingTargetRevealed != isHovered)
-            {
-                state.PendingSinceTicks = nowTicks;
-                state.PendingTargetRevealed = isHovered;
-            }
-
-            double waitedSec = (nowTicks - state.PendingSinceTicks.Value) / (double)Stopwatch.Frequency;
-            if (waitedSec < requiredDelaySec)
-            {
-                continue;
-            }
-
-            float currentOpacity = state.EvaluateCurrentOpacity(nowTicks);
-            float targetOpacity = isHovered ? 0f : 1f;
-            double scaledDurationSec = _fadeDurationSec * Math.Abs(targetOpacity - currentOpacity);
-
-            state.AnimFrom = currentOpacity;
-            state.AnimTo = targetOpacity;
-            state.AnimStartTicks = nowTicks;
-            state.AnimDurationSec = scaledDurationSec;
-            state.DesiredRevealed = isHovered;
-            state.PendingSinceTicks = null;
-
-            _renderer.AnimateIndependentLayerOpacity(
-                state.LayerId,
-                currentOpacity,
-                targetOpacity,
-                scaledDurationSec,
-                commit: false);
-            anyAnimationStarted = true;
         }
 
-        if (anyAnimationStarted)
-        {
-            _renderer.CommitComposition();
-        }
+        return commands;
     }
 
     public void Dispose()
@@ -260,6 +425,9 @@ public sealed class IndependentLayerHoverController : IDisposable
         if (_disposed) return;
         _disposed = true;
         Stop();
-        _layers.Clear();
+        lock (_sync)
+        {
+            _layers.Clear();
+        }
     }
 }

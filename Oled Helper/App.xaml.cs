@@ -58,6 +58,10 @@ public partial class App : Application
         {
             OpenSettingsWindow();
         }
+        else if (_overlayEngine.IsOverlayEnabled)
+        {
+            MemoryOptimizer.CompactAndTrimForActiveBackgroundRuntime(trimWorkingSet: true);
+        }
     }
 
     private void OpenSettingsWindow()
@@ -90,6 +94,13 @@ public partial class App : Application
             if (!_isShuttingDown && !_overlayEngine.Config.MinimizeToTrayOnClose)
             {
                 ExitApplication();
+                return;
+            }
+
+            if (!_isShuttingDown && _overlayEngine.IsOverlayEnabled)
+            {
+                // Minimized to tray with Overlay Active -> aggressively compact LOH and trim cold OS working set pages.
+                MemoryOptimizer.CompactAndTrimForActiveBackgroundRuntime(trimWorkingSet: true);
             }
         };
         _settingsWindow.Show();

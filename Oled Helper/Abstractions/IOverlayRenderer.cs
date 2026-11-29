@@ -3,10 +3,11 @@ using OledHelper.Models;
 namespace OledHelper.Abstractions;
 
 /// <summary>
-/// Event-driven Direct3D 11 + Direct2D + DirectComposition scRGB/HDR-safe rendering contract
-/// supporting Two-State execution:
-/// 1) Baked Runtime State: holds only 1 flattened FP16 GPU texture (0 layer bitmaps or effects in memory).
-/// 2) Edit Mode Workspace: caches per-layer GPU bitmaps for real-time alignment, then flattens &amp; unloads on Bake.
+/// Event-driven Direct3D 11 + Direct2D + DirectComposition rendering contract:
+/// - Runtime (Baked or Independent Layers): Zero <c>IDXGISwapChain</c> allocated; uses compact <c>B8G8R8A8_UNorm</c>
+///   <c>IDCompositionSurface</c>(s) cropped strictly to active mask regions + <c>IDXGIDevice3.Trim()</c>.
+/// - Edit Mode Workspace: Lazily allocates an interactive swap chain only while live-previewing unbaked edits,
+///   then destroys it and trims driver caches immediately upon Save or Cancel.
 /// </summary>
 public interface IOverlayRenderer : IDisposable
 {
@@ -26,9 +27,8 @@ public interface IOverlayRenderer : IDisposable
     void Resize(int width, int height);
 
     /// <summary>
-    /// Loads/updates per-layer GPU bitmaps, flattens all enabled layers + outward GPU feathering into a single
-    /// <c>DXGI_FORMAT_R16G16B16A16_FLOAT</c> texture, optionally writes <c>baked_overlay.png</c> directly from GPU,
-    /// and unloads all individual layer bitmaps and Direct2D effects.
+    /// Flattens enabled layers into a compact cropped <c>IDCompositionSurface</c> (and optional cropped <c>baked_overlay.png</c>),
+    /// destroys any Edit Mode swap chain/bitmaps, and trims D2D/DXGI driver caches.
     /// </summary>
     IReadOnlyList<string> BakeProfileAndUnloadLayers(
         DimmingProfile profile,
@@ -37,19 +37,24 @@ public interface IOverlayRenderer : IDisposable
         string? outputBakedPngPath = null);
 
     /// <summary>
-    /// Fast-path profile load: uploads a pre-baked <c>baked_overlay.png</c> directly into the single GPU texture
-    /// without loading any individual layer masks. Returns false if missing or dimensions differ from swap chain.
+    /// Fast-path profile load: streams a pre-baked cropped <c>baked_overlay.png</c> directly into a compact
+    /// <c>IDCompositionSurface</c> without loading individual layer masks or allocating a swap chain.
     /// </summary>
-    bool TryLoadBakedOverlayFromFile(string bakedPngPath, IMaskSource maskSource);
+    bool TryLoadBakedOverlayFromFile(
+        string bakedPngPath,
+        IMaskSource maskSource,
+        int regionX,
+        int regionY,
+        int expectedRegionWidth,
+        int expectedRegionHeight);
 
     /// <summary>
-    /// Releases the current baked GPU texture when switching to an empty profile with zero enabled layers.
+    /// Releases the current baked DirectComposition surface.
     /// </summary>
     void ClearBakedOverlay();
 
     /// <summary>
-    /// Renders an unbaked Edit Mode preview directly to the swap chain using cached GPU layer bitmaps
-    /// without overwriting the previously baked texture.
+    /// Renders an unbaked Edit Mode preview to a lazily-allocated swap chain without overwriting the saved overlay.
     /// </summary>
     IReadOnlyList<string> RenderUnbakedEditPreview(
         DimmingProfile workingProfile,
@@ -58,18 +63,18 @@ public interface IOverlayRenderer : IDisposable
         Func<string, string>? resolveMaskPath = null);
 
     /// <summary>
-    /// Releases all individual per-layer GPU editing bitmaps and scratch surfaces, leaving only the single baked texture.
+    /// Releases all individual per-layer GPU editing bitmaps, destroys the lazy Edit Mode swap chain, and trims GPU memory.
     /// </summary>
     void UnloadEditWorkspace();
 
     /// <summary>
-    /// Presents the single flattened baked GPU texture to the DirectComposition swap chain.
+    /// Ensures the compact baked DirectComposition visual is attached to the root visual.
     /// </summary>
     void RenderBaked(HoverRevealState hoverState);
 
     /// <summary>
     /// Renders each enabled layer into its own compact DirectComposition surface + visual + opacity effect group
-    /// so individual layers can fade smoothly via native GPU animations without SwapChain.Present() (VRR/OLED flicker-free).
+    /// so individual layers fade smoothly via native GPU animations without SwapChain.Present() (VRR/OLED flicker-free).
     /// </summary>
     IReadOnlyList<string> LoadIndependentLayers(
         DimmingProfile profile,
@@ -92,8 +97,7 @@ public interface IOverlayRenderer : IDisposable
     void SetIndependentLayerOpacity(Guid layerId, float opacity, bool commit = true);
 
     /// <summary>
-    /// Starts a native hardware-accelerated DirectComposition cubic opacity animation for a single layer
-    /// (zero SwapChain.Present calls, zero CPU frame loop, VRR/G-SYNC flicker-free).
+    /// Starts a native hardware-accelerated DirectComposition cubic opacity animation for a single layer.
     /// </summary>
     void AnimateIndependentLayerOpacity(Guid layerId, float fromOpacity, float toOpacity, double durationSeconds, bool commit = true);
 
@@ -101,6 +105,11 @@ public interface IOverlayRenderer : IDisposable
     /// Commits any pending DirectComposition opacity/animation updates in a single batch.
     /// </summary>
     void CommitComposition();
+
+    /// <summary>
+    /// Clears D2D cached resources, flushes D3D state, and invokes <c>IDXGIDevice3.Trim()</c>.
+    /// </summary>
+    void TrimGpuResources();
 
     void SetVisible(bool visible);
 }
