@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace OledHelper.Models;
+namespace OledShield.Models;
 
 /// <summary>
 /// Zero-allocation value-type rectangle in physical pixel coordinates (exclusive Right/Bottom).

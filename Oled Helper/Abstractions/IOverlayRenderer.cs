@@ -1,6 +1,6 @@
-using OledHelper.Models;
+using OledShield.Models;
 
-namespace OledHelper.Abstractions;
+namespace OledShield.Abstractions;
 
 /// <summary>
 /// Event-driven Direct3D 11 + Direct2D + DirectComposition rendering contract:

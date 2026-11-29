@@ -1,4 +1,4 @@
-namespace OledHelper.Models;
+namespace OledShield.Models;
 
 /// <summary>
 /// Represents a physical display monitor in Per-Monitor DPI V2 virtual desktop pixel coordinates.

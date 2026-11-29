@@ -4,12 +4,12 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using Microsoft.Win32;
-using OledHelper.Abstractions;
-using OledHelper.Infrastructure;
-using OledHelper.Models;
-using OledHelper.Rendering;
+using OledShield.Abstractions;
+using OledShield.Infrastructure;
+using OledShield.Models;
+using OledShield.Rendering;
 
-namespace OledHelper.UI;
+namespace OledShield.UI;
 
 public enum ProfilePopupMode
 {

@@ -1,10 +1,10 @@
 using System.IO;
 using System.Text.Json.Serialization;
 
-namespace OledHelper.Models;
+namespace OledShield.Models;
 
 /// <summary>
-/// Represents an isolated dimming profile persisted to %LocalAppData%\OledHelper\{Name}\profile.json,
+/// Represents an isolated dimming profile persisted to %LocalAppData%\OledShield\{Name}\profile.json,
 /// alongside its flattened GPU overlay image (baked_overlay.png) and Masks\ directory.
 /// Contains ZERO Application Settings (monitor, global hotkey, startup/close tray preferences).
 /// </summary>

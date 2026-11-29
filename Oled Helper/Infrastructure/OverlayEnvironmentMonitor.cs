@@ -1,8 +1,8 @@
-using OledHelper.Abstractions;
-using OledHelper.Models;
-using OledHelper.Rendering;
+using OledShield.Abstractions;
+using OledShield.Models;
+using OledShield.Rendering;
 
-namespace OledHelper.Infrastructure;
+namespace OledShield.Infrastructure;
 
 /// <summary>
 /// Isolated environment monitor combining event-driven Win32 foreground window hooks (<see cref="IActiveWindowMonitor"/>)

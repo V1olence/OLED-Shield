@@ -1,6 +1,6 @@
-using OledHelper.Models;
+using OledShield.Models;
 
-namespace OledHelper.Abstractions;
+namespace OledShield.Abstractions;
 
 /// <summary>
 /// Abstraction over the dedicated native Win32 overlay window.

@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
-using OledHelper.Models;
+using OledShield.Models;
 
-namespace OledHelper.UI;
+namespace OledShield.UI;
 
 /// <summary>
 /// Bindable wrapper around <see cref="MaskRegionLayer"/> enforcing strict Per-Region Override precedence

@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace OledHelper.Models;
+namespace OledShield.Models;
 
 [Flags]
 public enum HotkeyModifiers : uint

@@ -1,4 +1,4 @@
-namespace OledHelper.Models;
+namespace OledShield.Models;
 
 /// <summary>
 /// Controls how source image channels are converted into pure-black dimming alpha values.

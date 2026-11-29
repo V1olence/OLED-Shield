@@ -1,6 +1,6 @@
-using OledHelper.Models;
+using OledShield.Models;
 
-namespace OledHelper.Abstractions;
+namespace OledShield.Abstractions;
 
 /// <summary>
 /// Coordinates OS environment signals (foreground application hooks and cursor tracking)

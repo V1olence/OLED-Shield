@@ -1,18 +1,18 @@
 using System.IO;
 using System.Runtime.Versioning;
 using System.Windows.Threading;
-using OledHelper.Abstractions;
-using OledHelper.Infrastructure;
-using OledHelper.Models;
-using OledHelper.Rendering;
-using OledHelper.UI;
+using OledShield.Abstractions;
+using OledShield.Infrastructure;
+using OledShield.Models;
+using OledShield.Rendering;
+using OledShield.UI;
 using Windows.Win32;
 using Windows.Win32.UI.HiDpi;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 [assembly: SupportedOSPlatform("windows10.0.17763.0")]
 
-namespace OledHelper;
+namespace OledShield;
 
 public static class Program
 {
@@ -57,7 +57,7 @@ public static class Program
 
         using var singleInstanceMutex = new Mutex(
             initiallyOwned: true,
-            name: @"Local\OledHelper_DynamicDimmingOverlay_SingleInstance",
+            name: @"Local\OledShield_DynamicDimmingOverlay_SingleInstance",
             out bool createdNew);
 
         if (!createdNew)
@@ -88,8 +88,8 @@ public static class Program
     {
         System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
 
-        string tempRoot = Path.Combine(Path.GetTempPath(), $"OledHelper_SelfTest_{Guid.NewGuid():N}");
-        string externalAssetsDir = Path.Combine(Path.GetTempPath(), $"OledHelper_ExternalAssets_{Guid.NewGuid():N}");
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"OledShield_SelfTest_{Guid.NewGuid():N}");
+        string externalAssetsDir = Path.Combine(Path.GetTempPath(), $"OledShield_ExternalAssets_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
         Directory.CreateDirectory(externalAssetsDir);
 

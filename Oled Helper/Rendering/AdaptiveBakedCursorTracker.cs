@@ -1,10 +1,10 @@
 using System.Diagnostics;
-using OledHelper.Abstractions;
-using OledHelper.Models;
+using OledShield.Abstractions;
+using OledShield.Models;
 using Windows.Win32;
 using Windows.Win32.UI.WindowsAndMessaging;
 
-namespace OledHelper.Rendering;
+namespace OledShield.Rendering;
 
 /// <summary>
 /// Adaptive zero-allocation cursor hover tracker (<see cref="ICursorTracker"/>):
@@ -123,7 +123,7 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
             {
                 IsBackground = true,
                 Priority = ThreadPriority.BelowNormal,
-                Name = "OledHelperAdaptiveCursorTracker"
+                Name = "OledShieldAdaptiveCursorTracker"
             };
             _workerThread = thread;
             thread.Start(stopSignal);

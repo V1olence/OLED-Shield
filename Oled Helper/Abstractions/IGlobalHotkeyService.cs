@@ -1,6 +1,6 @@
-using OledHelper.Models;
+using OledShield.Models;
 
-namespace OledHelper.Abstractions;
+namespace OledShield.Abstractions;
 
 /// <summary>
 /// Manages system-wide Win32 hotkeys decoupled from any WPF window handle.

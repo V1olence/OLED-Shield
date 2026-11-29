@@ -1,11 +1,11 @@
 using System.Windows;
-using OledHelper.Abstractions;
-using OledHelper.Infrastructure;
-using OledHelper.Models;
-using OledHelper.Rendering;
-using OledHelper.UI;
+using OledShield.Abstractions;
+using OledShield.Infrastructure;
+using OledShield.Models;
+using OledShield.Rendering;
+using OledShield.UI;
 
-namespace OledHelper;
+namespace OledShield;
 
 /// <summary>
 /// Background host application coordinating the system tray, settings UI, and native DirectComposition overlay engine.

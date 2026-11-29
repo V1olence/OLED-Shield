@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace OledHelper.Models;
+namespace OledShield.Models;
 
 /// <summary>
 /// Compact downscaled alpha hit-map for a single mask layer enabling O(1) cursor hit-testing

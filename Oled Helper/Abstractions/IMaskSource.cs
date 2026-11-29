@@ -1,7 +1,7 @@
-using OledHelper.Models;
+using OledShield.Models;
 using Vortice.Direct2D1;
 
-namespace OledHelper.Abstractions;
+namespace OledShield.Abstractions;
 
 /// <summary>
 /// Header metadata read from an image file via WIC without decoding pixel arrays on the CPU.

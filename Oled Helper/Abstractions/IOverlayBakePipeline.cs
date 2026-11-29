@@ -1,9 +1,9 @@
-using OledHelper.Models;
+using OledShield.Models;
 using SharpGen.Runtime;
 using Vortice.Direct2D1;
 using Vortice.Direct3D11;
 
-namespace OledHelper.Abstractions;
+namespace OledShield.Abstractions;
 
 /// <summary>
 /// Result of baking a <see cref="DimmingProfile"/> into a cropped offscreen GPU texture.

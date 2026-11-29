@@ -1,7 +1,7 @@
 using System.IO;
-using OledHelper.Abstractions;
-using OledHelper.Infrastructure;
-using OledHelper.Models;
+using OledShield.Abstractions;
+using OledShield.Infrastructure;
+using OledShield.Models;
 using SharpGen.Runtime;
 using Vortice.DCommon;
 using Vortice.Direct2D1;
@@ -14,7 +14,7 @@ using AlphaMode = Vortice.DXGI.AlphaMode;
 using FeatureLevel = Vortice.Direct3D.FeatureLevel;
 using InterpolationMode = Vortice.Direct2D1.InterpolationMode;
 
-namespace OledHelper.Rendering;
+namespace OledShield.Rendering;
 
 /// <summary>
 /// Event-driven DirectComposition presenter (<see cref="IOverlayRenderer"/>):

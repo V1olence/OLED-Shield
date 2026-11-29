@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 
-namespace OledHelper.UI;
+namespace OledShield.UI;
 
 /// <summary>
 /// Enables native Windows 10/11 dark title bar, caption color, and window border color via DWM

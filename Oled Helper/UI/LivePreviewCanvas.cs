@@ -6,7 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace OledHelper.UI;
+namespace OledShield.UI;
 
 /// <summary>
 /// Ultra-lightweight, strictly event-driven preview surface showing scaled monitor bounds,

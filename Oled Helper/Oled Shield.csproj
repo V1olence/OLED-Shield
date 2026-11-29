@@ -3,9 +3,11 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <RootNamespace>OledHelper</RootNamespace>
-    <AssemblyName>OledHelper</AssemblyName>
-    <StartupObject>OledHelper.Program</StartupObject>
+    <RootNamespace>OledShield</RootNamespace>
+    <AssemblyName>OledShield</AssemblyName>
+    <AssemblyTitle>OLED Shield</AssemblyTitle>
+    <Product>OLED Shield</Product>
+    <StartupObject>OledShield.Program</StartupObject>
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

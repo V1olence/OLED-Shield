@@ -1,6 +1,6 @@
-using OledHelper.Models;
+using OledShield.Models;
 
-namespace OledHelper.Abstractions;
+namespace OledShield.Abstractions;
 
 /// <summary>
 /// Phase 3 Extension Point: Interactive live-screen mask editor contract.

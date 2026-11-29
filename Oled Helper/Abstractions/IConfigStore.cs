@@ -1,9 +1,9 @@
-using OledHelper.Models;
+using OledShield.Models;
 
-namespace OledHelper.Abstractions;
+namespace OledShield.Abstractions;
 
 /// <summary>
-/// Persists global Application Settings to %LocalAppData%\OledHelper\config.json.
+/// Persists global Application Settings to %LocalAppData%\OledShield\config.json.
 /// </summary>
 public interface IConfigStore
 {

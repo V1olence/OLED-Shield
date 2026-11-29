@@ -1,12 +1,12 @@
 using System.IO;
 using System.Text.Json;
-using OledHelper.Abstractions;
-using OledHelper.Models;
+using OledShield.Abstractions;
+using OledShield.Models;
 
-namespace OledHelper.Infrastructure;
+namespace OledShield.Infrastructure;
 
 /// <summary>
-/// Per-folder profile repository managing %LocalAppData%\OledHelper\{profileName}\:
+/// Per-folder profile repository managing %LocalAppData%\OledShield\{profileName}\:
 /// - {profileName}\profile.json       (profile-specific dimming &amp; layer manifest ONLY)
 /// - {profileName}\baked_overlay.png  (flattened GPU overlay texture saved as PNG)
 /// - {profileName}\Masks\             (all PNG masks belonging to this profile)
@@ -715,7 +715,7 @@ public sealed class FolderProfileRepository : IProfileRepository
         try
         {
             string json = File.ReadAllText(jsonPath);
-            DimmingProfile profile = JsonSerializer.Deserialize(json, OledHelperJsonContext.Default.DimmingProfile)
+            DimmingProfile profile = JsonSerializer.Deserialize(json, OledShieldJsonContext.Default.DimmingProfile)
                 ?? new DimmingProfile { Name = profileName };
 
             profile.Name = profileName;
@@ -758,7 +758,7 @@ public sealed class FolderProfileRepository : IProfileRepository
 
         string jsonPath = GetProfileConfigPath(cleanName);
         string tempPath = $"{jsonPath}.tmp";
-        string json = JsonSerializer.Serialize(profile, OledHelperJsonContext.Default.DimmingProfile);
+        string json = JsonSerializer.Serialize(profile, OledShieldJsonContext.Default.DimmingProfile);
         File.WriteAllText(tempPath, json);
         File.Move(tempPath, jsonPath, overwrite: true);
     }
@@ -798,7 +798,7 @@ public sealed class FolderProfileRepository : IProfileRepository
                     continue;
                 }
 
-                DimmingProfile? parsed = JsonSerializer.Deserialize(raw, OledHelperJsonContext.Default.DimmingProfile);
+                DimmingProfile? parsed = JsonSerializer.Deserialize(raw, OledShieldJsonContext.Default.DimmingProfile);
                 if (parsed is null)
                 {
                     continue;

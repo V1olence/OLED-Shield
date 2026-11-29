@@ -1,4 +1,4 @@
-namespace OledHelper.Models;
+namespace OledShield.Models;
 
 /// <summary>
 /// Defines an independent PNG mask region layer with exact physical pixel positioning,

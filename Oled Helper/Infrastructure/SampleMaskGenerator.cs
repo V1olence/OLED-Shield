@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace OledHelper.Infrastructure;
+namespace OledShield.Infrastructure;
 
 /// <summary>
 /// Generates sample standalone PNG mask layer files using hardware-backed vector geometry

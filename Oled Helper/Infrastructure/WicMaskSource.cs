@@ -1,14 +1,14 @@
 using System.Buffers;
 using System.IO;
-using OledHelper.Abstractions;
-using OledHelper.Models;
+using OledShield.Abstractions;
+using OledShield.Models;
 using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DXGI;
 using Vortice.WIC;
 using PixelFormat = Vortice.WIC.PixelFormat;
 
-namespace OledHelper.Infrastructure;
+namespace OledShield.Infrastructure;
 
 /// <summary>
 /// Decodes PNG/image files via WIC directly from non-locking <see cref="FileStream"/>s into GPU

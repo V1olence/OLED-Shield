@@ -4,7 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace OledHelper.UI;
+namespace OledShield.UI;
 
 /// <summary>
 /// Dedicated Overlay Editor &amp; Live Layer Preview window.

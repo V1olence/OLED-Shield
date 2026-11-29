@@ -1,4 +1,4 @@
-namespace OledHelper.Abstractions;
+namespace OledShield.Abstractions;
 
 /// <summary>
 /// Metadata describing the foreground window detected via WinEventHook (EVENT_SYSTEM_FOREGROUND).

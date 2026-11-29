@@ -1,12 +1,12 @@
 using System.Runtime.InteropServices;
-using OledHelper.Abstractions;
-using OledHelper.Models;
+using OledShield.Abstractions;
+using OledShield.Models;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.UI.HiDpi;
 
-namespace OledHelper.Infrastructure;
+namespace OledShield.Infrastructure;
 
 /// <summary>
 /// Enumerates physical display monitors and their exact virtual-desktop pixel coordinates

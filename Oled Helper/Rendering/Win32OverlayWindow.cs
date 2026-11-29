@@ -1,12 +1,12 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using OledHelper.Abstractions;
-using OledHelper.Models;
+using OledShield.Abstractions;
+using OledShield.Models;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
-namespace OledHelper.Rendering;
+namespace OledShield.Rendering;
 
 /// <summary>
 /// Dedicated native Win32 popup window configured for DirectComposition hosting over borderless fullscreen games.
@@ -41,7 +41,7 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow
         ArgumentNullException.ThrowIfNull(initialMonitor);
         CurrentMonitor = initialMonitor;
 
-        _className = $"OledHelperDCompOverlay_{Guid.NewGuid():N}";
+        _className = $"OledShieldDCompOverlay_{Guid.NewGuid():N}";
         _hInstance = PInvoke.GetModuleHandle((PCWSTR)null);
         _wndProcDelegate = WndProc;
 

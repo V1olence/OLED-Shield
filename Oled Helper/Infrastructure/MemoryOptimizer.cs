@@ -2,7 +2,7 @@ using System.Runtime;
 using System.Windows.Threading;
 using Windows.Win32;
 
-namespace OledHelper.Infrastructure;
+namespace OledShield.Infrastructure;
 
 /// <summary>
 /// Compacts managed heaps (including Large Object Heap) and optionally trims cold OS working-set pages

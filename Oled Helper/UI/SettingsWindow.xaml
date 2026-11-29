@@ -1,7 +1,7 @@
-<Window x:Class="OledHelper.UI.SettingsWindow"
+<Window x:Class="OledShield.UI.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OLED Dynamic Screen Dimming Helper"
+        Title="OLED Shield"
         Icon="pack://application:,,,/Assets/app.ico"
         Width="980"
         MinWidth="900"
@@ -810,7 +810,7 @@
                                  Text="{Binding ProposedProfileName, UpdateSourceTrigger=PropertyChanged}"
                                  FontSize="13"
                                  Padding="9,6" />
-                        <TextBlock Text="Creates AppData\Local\OledHelper\{profileName}\ with profile.json, baked_overlay.png, and Masks\."
+                        <TextBlock Text="Creates AppData\Local\OledShield\{profileName}\ with profile.json, baked_overlay.png, and Masks\."
                                    Style="{StaticResource SubLabel}"
                                    Margin="0,6,0,0"
                                    TextWrapping="Wrap" />

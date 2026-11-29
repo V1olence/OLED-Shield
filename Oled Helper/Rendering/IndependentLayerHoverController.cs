@@ -1,13 +1,13 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Windows.Threading;
-using OledHelper.Abstractions;
-using OledHelper.Models;
+using OledShield.Abstractions;
+using OledShield.Models;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
-namespace OledHelper.Rendering;
+namespace OledShield.Rendering;
 
 /// <summary>
 /// Zero-allocation adaptive background cursor hover controller for Independent Layers Mode.
@@ -299,7 +299,7 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
             {
                 IsBackground = true,
                 Priority = ThreadPriority.BelowNormal,
-                Name = "OledHelperHoverTracker"
+                Name = "OledShieldHoverTracker"
             };
             _workerThread = thread;
             thread.Start(stopSignal);

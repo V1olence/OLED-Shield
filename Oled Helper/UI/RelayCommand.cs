@@ -1,6 +1,6 @@
 using System.Windows.Input;
 
-namespace OledHelper.UI;
+namespace OledShield.UI;
 
 public sealed class RelayCommand : ICommand
 {

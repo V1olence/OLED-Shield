@@ -1,12 +1,12 @@
 using System.IO;
 using System.Windows.Threading;
-using OledHelper.Abstractions;
+using OledShield.Abstractions;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.System.Threading;
 using Windows.Win32.UI.Accessibility;
 
-namespace OledHelper.Infrastructure;
+namespace OledShield.Infrastructure;
 
 /// <summary>
 /// Zero-polling, event-driven foreground application monitor backed by <c>SetWinEventHook</c>

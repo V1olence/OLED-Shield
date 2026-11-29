@@ -1,4 +1,4 @@
-namespace OledHelper.Abstractions;
+namespace OledShield.Abstractions;
 
 /// <summary>
 /// Represents the instantaneous state of dynamic cursor hover reveal (Phase 5).

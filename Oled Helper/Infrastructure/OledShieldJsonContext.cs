@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using OledHelper.Models;
+using OledShield.Models;
 
-namespace OledHelper.Infrastructure;
+namespace OledShield.Infrastructure;
 
 /// <summary>
 /// Compile-time System.Text.Json source generation context eliminating startup reflection metadata
@@ -13,4 +13,4 @@ namespace OledHelper.Infrastructure;
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AppConfig))]
 [JsonSerializable(typeof(DimmingProfile))]
-internal sealed partial class OledHelperJsonContext : JsonSerializerContext;
+internal sealed partial class OledShieldJsonContext : JsonSerializerContext;

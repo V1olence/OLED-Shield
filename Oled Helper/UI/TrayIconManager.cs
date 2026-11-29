@@ -2,9 +2,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Hardcodet.Wpf.TaskbarNotification;
-using OledHelper.Rendering;
+using OledShield.Rendering;
 
-namespace OledHelper.UI;
+namespace OledShield.UI;
 
 /// <summary>
 /// Manages the lightweight system tray icon and quick-action context menu using pure vector WPF geometry
@@ -81,7 +81,7 @@ public sealed class TrayIconManager : IDisposable
 
         bool active = _engine.IsOverlayEnabled;
         _taskbarIcon.IconSource = active ? _activeIconSource : _pausedIconSource;
-        _taskbarIcon.ToolTipText = TruncateTooltip($"OLED Dimming Helper\n{_engine.StatusSummary}");
+        _taskbarIcon.ToolTipText = TruncateTooltip($"OLED Shield\n{_engine.StatusSummary}");
 
         _toggleMenuItem.Header = active ? "Disable Overlay (Currently On)" : "Enable Overlay (Currently Off)";
         _toggleMenuItem.InputGestureText = _engine.Config.ToggleOverlayHotkey.IsEmpty

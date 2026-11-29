@@ -1,13 +1,13 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using OledHelper.Abstractions;
-using OledHelper.Models;
+using OledShield.Abstractions;
+using OledShield.Models;
 
-namespace OledHelper.Infrastructure;
+namespace OledShield.Infrastructure;
 
 /// <summary>
-/// Atomic JSON configuration store backed by %LocalAppData%\OledHelper\config.json.
+/// Atomic JSON configuration store backed by %LocalAppData%\OledShield\config.json.
 /// Stores strictly global Application Settings; per-profile configs live in {RootDirectory}\{ProfileName}\profile.json.
 /// </summary>
 public sealed class JsonConfigStore : IConfigStore
@@ -24,13 +24,12 @@ public sealed class JsonConfigStore : IConfigStore
     public JsonConfigStore(string? baseDirectory = null)
     {
         RootDirectory = string.IsNullOrWhiteSpace(baseDirectory)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OledHelper")
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OledShield")
             : Path.GetFullPath(baseDirectory);
 
         Directory.CreateDirectory(RootDirectory);
         ConfigFilePath = Path.Combine(RootDirectory, "config.json");
     }
-
     public string RootDirectory { get; }
     public string ConfigFilePath { get; }
 
@@ -48,7 +47,7 @@ public sealed class JsonConfigStore : IConfigStore
             try
             {
                 string json = File.ReadAllText(ConfigFilePath);
-                AppConfig config = JsonSerializer.Deserialize(json, OledHelperJsonContext.Default.AppConfig) ?? new AppConfig();
+                AppConfig config = JsonSerializer.Deserialize(json, OledShieldJsonContext.Default.AppConfig) ?? new AppConfig();
                 if (string.IsNullOrWhiteSpace(config.ActiveProfileName))
                 {
                     config.ActiveProfileName = "Default";
@@ -82,7 +81,7 @@ public sealed class JsonConfigStore : IConfigStore
         Directory.CreateDirectory(RootDirectory);
 
         string tempPath = $"{ConfigFilePath}.tmp";
-        string json = JsonSerializer.Serialize(config, OledHelperJsonContext.Default.AppConfig);
+        string json = JsonSerializer.Serialize(config, OledShieldJsonContext.Default.AppConfig);
         File.WriteAllText(tempPath, json);
         File.Move(tempPath, ConfigFilePath, overwrite: true);
     }

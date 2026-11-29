@@ -1,8 +1,8 @@
 using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using OledHelper.Abstractions;
-using OledHelper.Models;
+using OledShield.Abstractions;
+using OledShield.Models;
 using SharpGen.Runtime;
 using Vortice.DCommon;
 using Vortice.Direct2D1;
@@ -13,7 +13,7 @@ using BorderMode = Vortice.Direct2D1.BorderMode;
 using CompositeMode = Vortice.Direct2D1.CompositeMode;
 using InterpolationMode = Vortice.Direct2D1.InterpolationMode;
 
-namespace OledHelper.Rendering;
+namespace OledShield.Rendering;
 
 /// <summary>
 /// Dedicated offscreen GPU composition and outward edge-feathering bake pipeline.

@@ -1,12 +1,12 @@
 using System.Runtime.InteropServices;
-using OledHelper.Abstractions;
-using OledHelper.Models;
+using OledShield.Abstractions;
+using OledShield.Models;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Input.KeyboardAndMouse;
 using Windows.Win32.UI.WindowsAndMessaging;
 
-namespace OledHelper.Infrastructure;
+namespace OledShield.Infrastructure;
 
 /// <summary>
 /// Hosts a lightweight Win32 message-only window (HWND_MESSAGE) to receive global WM_HOTKEY events
@@ -24,7 +24,7 @@ public sealed unsafe class GlobalHotkeyService : IGlobalHotkeyService
 
     public GlobalHotkeyService()
     {
-        _className = $"OledHelperHotkeySink_{Guid.NewGuid():N}";
+        _className = $"OledShieldHotkeySink_{Guid.NewGuid():N}";
         _hInstance = PInvoke.GetModuleHandle((PCWSTR)null);
         _wndProcDelegate = WndProc;
 

@@ -1,8 +1,8 @@
 using System.Windows;
 using System.Windows.Input;
-using OledHelper.Models;
+using OledShield.Models;
 
-namespace OledHelper.UI;
+namespace OledShield.UI;
 
 public partial class SettingsWindow : Window
 {

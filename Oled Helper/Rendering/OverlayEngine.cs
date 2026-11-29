@@ -1,9 +1,9 @@
 using System.IO;
 using System.Windows.Threading;
-using OledHelper.Abstractions;
-using OledHelper.Models;
+using OledShield.Abstractions;
+using OledShield.Models;
 
-namespace OledHelper.Rendering;
+namespace OledShield.Rendering;
 
 /// <summary>
 /// Event-driven coordinator implementing the Two-State Overlay Architecture with per-folder profiles:
