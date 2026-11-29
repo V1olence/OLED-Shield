@@ -1,14 +1,20 @@
+using System.Drawing;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Hardcodet.Wpf.TaskbarNotification;
 using OledShield.Rendering;
+using Color = System.Windows.Media.Color;
+using Pen = System.Windows.Media.Pen;
+using Point = System.Windows.Point;
 
 namespace OledShield.UI;
 
 /// <summary>
 /// Manages the lightweight system tray icon and quick-action context menu using pure vector WPF geometry
-/// (zero CPU pixel loops), completely decoupled from the native DirectComposition overlay HWND.
+/// pre-rendered once into cached <see cref="Icon"/> instances so toggling overlay state allocates 0 GDI/HICON handles.
 /// </summary>
 public sealed class TrayIconManager : IDisposable {
   private readonly OverlayEngine _engine;
@@ -17,8 +23,12 @@ public sealed class TrayIconManager : IDisposable {
   private readonly TaskbarIcon _taskbarIcon;
   private readonly MenuItem _toggleMenuItem;
   private readonly MenuItem _profilesSubMenu;
-  private readonly ImageSource _activeIconSource;
-  private readonly ImageSource _pausedIconSource;
+  private readonly Icon _activeIcon;
+  private readonly Icon _pausedIcon;
+  private bool? _lastOverlayActive;
+  private string? _lastActiveProfileName;
+  private bool? _lastIsEditMode;
+  private bool _profilesDirty = true;
   private bool _disposed;
 
   public TrayIconManager(
@@ -29,8 +39,8 @@ public sealed class TrayIconManager : IDisposable {
     _openSettingsAction = openSettingsAction ?? throw new ArgumentNullException(nameof(openSettingsAction));
     _exitApplicationAction = exitApplicationAction ?? throw new ArgumentNullException(nameof(exitApplicationAction));
 
-    _activeIconSource = CreateVectorTrayIcon(isActive: true);
-    _pausedIconSource = CreateVectorTrayIcon(isActive: false);
+    _activeIcon = CreateCachedTrayIcon(isActive: true);
+    _pausedIcon = CreateCachedTrayIcon(isActive: false);
 
     _toggleMenuItem = new MenuItem { FontWeight = FontWeights.SemiBold };
     _toggleMenuItem.Click += (_, _) => _engine.ToggleOverlay();
@@ -66,7 +76,11 @@ public sealed class TrayIconManager : IDisposable {
   }
 
   private void OnEngineStateChanged(object? sender, EventArgs e) => RefreshTrayState();
-  private void OnProfilesChanged(object? sender, EventArgs e) => RefreshTrayState();
+
+  private void OnProfilesChanged(object? sender, EventArgs e) {
+    _profilesDirty = true;
+    RefreshTrayState();
+  }
 
   public void RefreshTrayState() {
     if (_disposed) {
@@ -74,23 +88,36 @@ public sealed class TrayIconManager : IDisposable {
     }
 
     bool active = _engine.IsOverlayEnabled;
-    _taskbarIcon.IconSource = active ? _activeIconSource : _pausedIconSource;
-    _taskbarIcon.ToolTipText = TruncateTooltip($"OLED Shield\n{_engine.StatusSummary}");
+    if (_lastOverlayActive != active) {
+      _lastOverlayActive = active;
+      // Assign pre-cached native Icon directly (avoiding TaskbarIcon.IconSource which re-renders & leaks HICONs).
+      _taskbarIcon.Icon = active ? _activeIcon : _pausedIcon;
+      _toggleMenuItem.Header = active ? "Disable Overlay (Currently On)" : "Enable Overlay (Currently Off)";
+    }
 
-    _toggleMenuItem.Header = active ? "Disable Overlay (Currently On)" : "Enable Overlay (Currently Off)";
+    _taskbarIcon.ToolTipText = TruncateTooltip($"OLED Shield\n{_engine.StatusSummary}");
     _toggleMenuItem.InputGestureText = _engine.Config.ToggleOverlayHotkey.IsEmpty
         ? string.Empty
         : _engine.Config.ToggleOverlayHotkey.ToDisplayString();
 
-    _profilesSubMenu.Header = $"Profile: {_engine.ActiveProfile.Name}";
-    _profilesSubMenu.IsEnabled = !_engine.IsEditMode;
-    RebuildProfilesSubMenu();
+    string activeProfileName = _engine.ActiveProfile.Name;
+    bool isEditMode = _engine.IsEditMode;
+
+    if (_profilesDirty ||
+        _lastIsEditMode != isEditMode ||
+        !string.Equals(_lastActiveProfileName, activeProfileName, StringComparison.OrdinalIgnoreCase)) {
+      _profilesDirty = false;
+      _lastIsEditMode = isEditMode;
+      _lastActiveProfileName = activeProfileName;
+      _profilesSubMenu.Header = $"Profile: {activeProfileName}";
+      _profilesSubMenu.IsEnabled = !isEditMode;
+      RebuildProfilesSubMenu(activeProfileName, isEditMode);
+    }
   }
 
-  private void RebuildProfilesSubMenu() {
+  private void RebuildProfilesSubMenu(string activeName, bool isEditMode) {
     _profilesSubMenu.Items.Clear();
     IReadOnlyList<string> profileNames = _engine.ProfileRepository.GetProfileNames();
-    string activeName = _engine.ActiveProfile.Name;
 
     foreach (string profileName in profileNames) {
       string capturedName = profileName;
@@ -98,7 +125,7 @@ public sealed class TrayIconManager : IDisposable {
         Header = capturedName,
         IsCheckable = true,
         IsChecked = string.Equals(capturedName, activeName, StringComparison.OrdinalIgnoreCase),
-        IsEnabled = !_engine.IsEditMode
+        IsEnabled = !isEditMode
       };
       item.Click += (_, _) => _engine.ProfileRepository.SetActiveProfile(capturedName);
       _profilesSubMenu.Items.Add(item);
@@ -108,7 +135,47 @@ public sealed class TrayIconManager : IDisposable {
   private static string TruncateTooltip(string text) =>
       text.Length <= 127 ? text : string.Concat(text.AsSpan(0, 124), "...");
 
-  private static ImageSource CreateVectorTrayIcon(bool isActive) {
+  private static Icon CreateCachedTrayIcon(bool isActive) {
+    const int size = 32;
+    DrawingGroup group = CreateVectorTrayDrawing(isActive);
+
+    var visual = new DrawingVisual();
+    using (DrawingContext dc = visual.RenderOpen()) {
+      dc.DrawDrawing(group);
+    }
+
+    var rtb = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+    rtb.Render(visual);
+    rtb.Freeze();
+
+    var pngEncoder = new PngBitmapEncoder();
+    pngEncoder.Frames.Add(BitmapFrame.Create(rtb));
+    using var pngStream = new MemoryStream();
+    pngEncoder.Save(pngStream);
+    byte[] pngBytes = pngStream.ToArray();
+
+    // Wrap the 32x32 ARGB PNG frame in a standard 22-byte Windows ICO container.
+    using var icoStream = new MemoryStream(22 + pngBytes.Length);
+    using (var writer = new BinaryWriter(icoStream, System.Text.Encoding.UTF8, leaveOpen: true)) {
+      writer.Write((ushort)0); // Reserved
+      writer.Write((ushort)1); // Type: 1 = ICO
+      writer.Write((ushort)1); // Image count
+      writer.Write((byte)size); // Width
+      writer.Write((byte)size); // Height
+      writer.Write((byte)0); // Color palette
+      writer.Write((byte)0); // Reserved
+      writer.Write((ushort)1); // Color planes
+      writer.Write((ushort)32); // Bits per pixel
+      writer.Write(pngBytes.Length); // PNG byte size
+      writer.Write(22); // Offset to PNG data
+      writer.Write(pngBytes);
+    }
+
+    icoStream.Position = 0;
+    return new Icon(icoStream);
+  }
+
+  private static DrawingGroup CreateVectorTrayDrawing(bool isActive) {
     Color accentStart = isActive ? Color.FromRgb(125, 211, 252) : Color.FromRgb(148, 163, 184);
     Color accentEnd = isActive ? Color.FromRgb(2, 132, 199) : Color.FromRgb(100, 116, 139);
     var accentBrush = new LinearGradientBrush(accentStart, accentEnd, new Point(0, 0), new Point(1, 1));
@@ -141,21 +208,15 @@ public sealed class TrayIconManager : IDisposable {
     veilGeometry.Freeze();
 
     var group = new DrawingGroup();
-    // Pure black OLED screen with subtle bottom glow + diagonal dimming veil
     group.Children.Add(new GeometryDrawing(screenFill, null, displayRect));
     group.Children.Add(new GeometryDrawing(veilBrush, null, veilGeometry));
-    // Crisp neon OLED outline on top (spans full 0..32 width)
     group.Children.Add(new GeometryDrawing(null, monitorPen, displayRect));
-    // Minimalist floating stand bar
     group.Children.Add(new GeometryDrawing(accentBrush, null, new RectangleGeometry(new Rect(9.4, 27.15, 13.2, 2.6), 1.3, 1.3)));
-    // Dynamic status indicator badge (green = active, yellow/amber = paused)
     group.Children.Add(new GeometryDrawing(haloBrush, null, new EllipseGeometry(new Point(25.0, 25.0), 6.4, 6.4)));
     group.Children.Add(new GeometryDrawing(dotBrush, null, new EllipseGeometry(new Point(25.0, 25.0), 4.6, 4.6)));
     group.Children.Add(new GeometryDrawing(dotHighlightBrush, null, new EllipseGeometry(new Point(23.9, 23.9), 1.4, 1.4)));
-
-    var image = new DrawingImage(group);
-    image.Freeze();
-    return image;
+    group.Freeze();
+    return group;
   }
 
   public void Dispose() {
@@ -166,6 +227,9 @@ public sealed class TrayIconManager : IDisposable {
     _disposed = true;
     _engine.StateChanged -= OnEngineStateChanged;
     _engine.ProfileRepository.ProfilesChanged -= OnProfilesChanged;
+    _taskbarIcon.Icon = null;
     _taskbarIcon.Dispose();
+    _activeIcon.Dispose();
+    _pausedIcon.Dispose();
   }
 }

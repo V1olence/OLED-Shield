@@ -107,6 +107,7 @@ public sealed class OverlayEndToEndTests {
       VerifyStressAndLazyGpuStandby(
           vm, engine, repo, renderer, settingsWin, winEventMonitorProd,
           realMonitorService, primary, maskSource, tempRoot, externalAssetsDir);
+      VerifyRepeatedToggleMemoryStability(engine);
 
       settingsWin.Close();
     } finally {
@@ -685,5 +686,35 @@ public sealed class OverlayEndToEndTests {
     lazyEngine.SetOverlayEnabled(true);
     Assert.True(lazyRenderer.IsInitialized);
     Assert.True(lazyRenderer.HasBakedTexture);
+  }
+
+  private static void VerifyRepeatedToggleMemoryStability(OverlayEngine engine) {
+    using var tray = new TrayIconManager(engine, () => { }, () => { });
+
+    // Warm up 4 toggle cycles
+    for (int i = 0; i < 4; i++) {
+      engine.SetOverlayEnabled(false);
+      engine.SetOverlayEnabled(true);
+    }
+
+    GC.Collect();
+    GC.WaitForPendingFinalizers();
+    GC.Collect();
+    long managedBefore = GC.GetTotalMemory(forceFullCollection: true);
+
+    for (int i = 0; i < 40; i++) {
+      engine.SetOverlayEnabled(false);
+      engine.SetOverlayEnabled(true);
+    }
+
+    GC.Collect();
+    GC.WaitForPendingFinalizers();
+    GC.Collect();
+    long managedAfter = GC.GetTotalMemory(forceFullCollection: true);
+
+    // 40 full off/on toggle cycles (80 toggles) should not accumulate managed memory (< 1 MB noise allowance)
+    Assert.True(
+        managedAfter - managedBefore < 1024 * 1024,
+        $"Managed memory grew by {(managedAfter - managedBefore) / 1024.0:F1} KB across 40 overlay toggle cycles.");
   }
 }
