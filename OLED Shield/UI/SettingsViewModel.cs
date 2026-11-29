@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.Win32;
 using OledShield.Abstractions;
@@ -49,6 +50,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     private bool _isLivePreviewOpen;
     private bool _isSettingsPopupOpen;
     private bool _isPreviewSettingsPopupOpen;
+    private bool _isAboutPopupOpen;
+    private bool _isThirdPartyLicensesPopupOpen;
 
     private bool _isProfilePopupOpen;
     private ProfilePopupMode _profilePopupMode;
@@ -78,6 +81,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         CloseSettingsPopupCommand = new RelayCommand(() => IsSettingsPopupOpen = false);
         OpenPreviewSettingsPopupCommand = new RelayCommand(() => IsPreviewSettingsPopupOpen = true);
         ClosePreviewSettingsPopupCommand = new RelayCommand(() => IsPreviewSettingsPopupOpen = false);
+        OpenAboutPopupCommand = new RelayCommand(() => IsAboutPopupOpen = true);
+        CloseAboutPopupCommand = new RelayCommand(() => IsAboutPopupOpen = false);
+        OpenThirdPartyLicensesPopupCommand = new RelayCommand(() => IsThirdPartyLicensesPopupOpen = true);
+        CloseThirdPartyLicensesPopupCommand = new RelayCommand(() => IsThirdPartyLicensesPopupOpen = false);
 
         OpenCreateProfilePopupCommand = new RelayCommand(OpenCreateProfilePopup, () => CanSwitchOrManageProfiles);
         OpenRenameProfilePopupCommand = new RelayCommand(OpenRenameProfilePopup, () => CanSwitchOrManageProfiles);
@@ -138,6 +145,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public RelayCommand CloseSettingsPopupCommand { get; }
     public RelayCommand OpenPreviewSettingsPopupCommand { get; }
     public RelayCommand ClosePreviewSettingsPopupCommand { get; }
+    public RelayCommand OpenAboutPopupCommand { get; }
+    public RelayCommand CloseAboutPopupCommand { get; }
+    public RelayCommand OpenThirdPartyLicensesPopupCommand { get; }
+    public RelayCommand CloseThirdPartyLicensesPopupCommand { get; }
 
     public RelayCommand OpenCreateProfilePopupCommand { get; }
     public RelayCommand OpenRenameProfilePopupCommand { get; }
@@ -352,12 +363,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
                 _engine.Config.MinimizeToTrayOnClose = value;
                 _engine.SaveConfigState();
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(CloseWindowButtonLabel));
             }
         }
     }
-
-    public string CloseWindowButtonLabel => MinimizeToTrayOnClose ? "Close to Tray" : "Exit";
 
     public bool ExcludeOverlayFromCapture
     {
@@ -430,6 +438,61 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     {
         get => _isPreviewSettingsPopupOpen;
         set => SetField(ref _isPreviewSettingsPopupOpen, value);
+    }
+
+    public bool IsAboutPopupOpen
+    {
+        get => _isAboutPopupOpen;
+        set => SetField(ref _isAboutPopupOpen, value);
+    }
+
+    public bool IsThirdPartyLicensesPopupOpen
+    {
+        get => _isThirdPartyLicensesPopupOpen;
+        set => SetField(ref _isThirdPartyLicensesPopupOpen, value);
+    }
+
+    public string ThirdPartyLicensesText { get; } = LoadThirdPartyLicensesText();
+
+    private static string LoadThirdPartyLicensesText()
+    {
+        const string resourceName = "OledShield.THIRD-PARTY-NOTICES.txt";
+        using Stream? stream = typeof(SettingsViewModel).Assembly.GetManifestResourceStream(resourceName);
+        if (stream is not null)
+        {
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+
+        string fallbackPath = Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt");
+        if (File.Exists(fallbackPath))
+        {
+            return File.ReadAllText(fallbackPath);
+        }
+
+        return "Third-party license notices are unavailable.";
+    }
+
+    public string AppVersionText { get; } = ResolveAppVersionText();
+
+    private static string ResolveAppVersionText()
+    {
+        var assembly = typeof(SettingsViewModel).Assembly;
+        string? infoVersion = assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion;
+
+        if (!string.IsNullOrWhiteSpace(infoVersion))
+        {
+            int plusIndex = infoVersion.IndexOf('+');
+            string clean = plusIndex >= 0 ? infoVersion[..plusIndex] : infoVersion;
+            return $"Version {clean}";
+        }
+
+        Version? version = assembly.GetName().Version;
+        return version is not null
+            ? $"Version {version.Major}.{version.Minor}.{version.Build}"
+            : "Version 1.0.0";
     }
 
     public string ActiveMonitorCompactLabel =>
@@ -1524,7 +1587,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsOverlayEnabled));
         OnPropertyChanged(nameof(StartMinimizedToTray));
         OnPropertyChanged(nameof(MinimizeToTrayOnClose));
-        OnPropertyChanged(nameof(CloseWindowButtonLabel));
         OnPropertyChanged(nameof(ExcludeOverlayFromCapture));
         OnPropertyChanged(nameof(ExpandLayerCardsOnPreviewOpen));
         OnPropertyChanged(nameof(DeleteUnusedMaskFilesOnLayerRemove));
@@ -1604,7 +1666,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsOverlayEnabled));
         OnPropertyChanged(nameof(StartMinimizedToTray));
         OnPropertyChanged(nameof(MinimizeToTrayOnClose));
-        OnPropertyChanged(nameof(CloseWindowButtonLabel));
         OnPropertyChanged(nameof(ExcludeOverlayFromCapture));
         OnPropertyChanged(nameof(ExpandLayerCardsOnPreviewOpen));
         OnPropertyChanged(nameof(DeleteUnusedMaskFilesOnLayerRemove));

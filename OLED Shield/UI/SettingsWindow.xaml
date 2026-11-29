@@ -665,8 +665,8 @@
                            TextTrimming="CharacterEllipsis"
                            Margin="0,0,14,0" />
                 <Button Grid.Column="1"
-                        Content="{Binding CloseWindowButtonLabel}"
-                        Click="CloseToTray_Click"
+                        Content="About"
+                        Command="{Binding OpenAboutPopupCommand}"
                         Style="{StaticResource DarkButton}" />
             </Grid>
         </Grid>
@@ -951,6 +951,168 @@
                                 Padding="16,6" />
                     </StackPanel>
                 </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ================= IN-WINDOW ABOUT POPUP MODAL ================= -->
+        <Grid x:Name="AboutPopupOverlay"
+              Visibility="{Binding IsAboutPopupOpen, Converter={StaticResource BoolToVis}}"
+              Background="#C405070B"
+              MouseLeftButtonDown="AboutPopupBackdrop_MouseLeftButtonDown">
+            <Border Width="460"
+                    Background="#13171E"
+                    BorderBrush="#334155"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="20,18"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MouseLeftButtonDown="AboutPopupCard_MouseLeftButtonDown">
+                <StackPanel>
+                    <!-- Popup Header -->
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="ⓘ About OLED Shield"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="#F8FAFC"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Content="✕"
+                                Command="{Binding CloseAboutPopupCommand}"
+                                Style="{StaticResource DarkButton}"
+                                Padding="9,3" />
+                    </Grid>
+
+                    <!-- App Info Card -->
+                    <Border Background="#0B0E14"
+                            BorderBrush="#232B38"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="16,14"
+                            Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="OLED Shield"
+                                       FontSize="16"
+                                       FontWeight="Bold"
+                                       Foreground="#F8FAFC" />
+                            <TextBlock Text="{Binding AppVersionText}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="#38BDF8"
+                                       Margin="0,4,0,10" />
+                            <TextBlock Text="A lightweight Windows background utility that protects OLED displays from burn-in by gently dimming static elements like taskbars, HUDs, or windows. Designed for both gaming and everyday use, it focuses on minimal impact on system performance and responsiveness, with flexible profiles that adapt to different apps."
+                                       FontSize="12"
+                                       Foreground="#CBD5E1"
+                                       LineHeight="18"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Popup Footer -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0"
+                                Content="Third-Party Licenses"
+                                Command="{Binding OpenThirdPartyLicensesPopupCommand}"
+                                Style="{StaticResource DarkButton}"
+                                Padding="12,6" />
+                        <Button Grid.Column="2"
+                                Content="Close"
+                                Command="{Binding CloseAboutPopupCommand}"
+                                Style="{StaticResource AccentButton}"
+                                Padding="18,6" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ================= IN-WINDOW THIRD-PARTY LICENSES POPUP MODAL ================= -->
+        <Grid x:Name="ThirdPartyLicensesPopupOverlay"
+              Visibility="{Binding IsThirdPartyLicensesPopupOpen, Converter={StaticResource BoolToVis}}"
+              Background="#C405070B"
+              MouseLeftButtonDown="ThirdPartyLicensesPopupBackdrop_MouseLeftButtonDown">
+            <Border Width="580"
+                    Background="#13171E"
+                    BorderBrush="#334155"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="20,18"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MouseLeftButtonDown="ThirdPartyLicensesPopupCard_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Popup Header -->
+                    <Grid Grid.Row="0" Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Third-Party Licenses"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="#F8FAFC"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Content="✕"
+                                Command="{Binding CloseThirdPartyLicensesPopupCommand}"
+                                Style="{StaticResource DarkButton}"
+                                Padding="9,3" />
+                    </Grid>
+
+                    <!-- Licenses Text -->
+                    <Border Grid.Row="1"
+                            Background="#0B0E14"
+                            BorderBrush="#232B38"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="12,10"
+                            Margin="0,0,0,14">
+                        <ScrollViewer MaxHeight="340"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <TextBlock Text="{Binding ThirdPartyLicensesText}"
+                                       FontFamily="Consolas"
+                                       FontSize="11.5"
+                                       Foreground="#CBD5E1"
+                                       TextWrapping="Wrap" />
+                        </ScrollViewer>
+                    </Border>
+
+                    <!-- Popup Footer -->
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Open-source software notices"
+                                   Style="{StaticResource SubLabel}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="0,0,12,0" />
+                        <Button Grid.Column="1"
+                                Content="Close"
+                                Command="{Binding CloseThirdPartyLicensesPopupCommand}"
+                                Style="{StaticResource AccentButton}"
+                                Padding="18,6" />
+                    </Grid>
+                </Grid>
             </Border>
         </Grid>
     </Grid>

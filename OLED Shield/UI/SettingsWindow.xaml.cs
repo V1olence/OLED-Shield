@@ -57,6 +57,14 @@ public partial class SettingsWindow : Window
         {
             popupMinHeight = Math.Max(popupMinHeight, ProfilePopupOverlay.DesiredSize.Height);
         }
+        if (AboutPopupOverlay.Visibility == Visibility.Visible)
+        {
+            popupMinHeight = Math.Max(popupMinHeight, AboutPopupOverlay.DesiredSize.Height);
+        }
+        if (ThirdPartyLicensesPopupOverlay.Visibility == Visibility.Visible)
+        {
+            popupMinHeight = Math.Max(popupMinHeight, ThirdPartyLicensesPopupOverlay.DesiredSize.Height);
+        }
 
         double requiredClientMinHeight = Math.Max(mainMinHeight, popupMinHeight);
         double nonClientHeight = Math.Max(0, ActualHeight - RootGrid.ActualHeight);
@@ -130,11 +138,6 @@ public partial class SettingsWindow : Window
         base.OnClosed(e);
     }
 
-    private void CloseToTray_Click(object sender, RoutedEventArgs e)
-    {
-        Close();
-    }
-
     private void SettingsPopupBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _viewModel.IsSettingsPopupOpen = false;
@@ -151,6 +154,26 @@ public partial class SettingsWindow : Window
     }
 
     private void ProfilePopupCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+    }
+
+    private void AboutPopupBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _viewModel.IsAboutPopupOpen = false;
+    }
+
+    private void AboutPopupCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+    }
+
+    private void ThirdPartyLicensesPopupBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _viewModel.IsThirdPartyLicensesPopupOpen = false;
+    }
+
+    private void ThirdPartyLicensesPopupCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
     }
@@ -177,6 +200,20 @@ public partial class SettingsWindow : Window
             if (e.Key == Key.Escape && _viewModel.IsSettingsPopupOpen)
             {
                 _viewModel.IsSettingsPopupOpen = false;
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Escape && _viewModel.IsThirdPartyLicensesPopupOpen)
+            {
+                _viewModel.IsThirdPartyLicensesPopupOpen = false;
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Escape && _viewModel.IsAboutPopupOpen)
+            {
+                _viewModel.IsAboutPopupOpen = false;
                 e.Handled = true;
             }
             return;

@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+    <EmbeddedResource Include="..\THIRD-PARTY-NOTICES.txt" LogicalName="OledShield.THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
