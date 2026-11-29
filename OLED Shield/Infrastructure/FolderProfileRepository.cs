@@ -321,7 +321,6 @@ public sealed class FolderProfileRepository : IProfileRepository {
           ?? new DimmingProfile { Name = profileName };
 
       profile.Name = profileName;
-      profile.SanitizeForProfileSave();
       return profile;
     } catch (Exception ex) {
       Debug.WriteLine($"[FolderProfileRepository] Corrupt profile JSON '{jsonPath}': {ex.Message}");
@@ -341,7 +340,6 @@ public sealed class FolderProfileRepository : IProfileRepository {
   private void SaveProfileCore(DimmingProfile profile) {
     string cleanName = string.IsNullOrWhiteSpace(profile.Name) ? DefaultProfileName : profile.Name.Trim();
     profile.Name = cleanName;
-    profile.SanitizeForProfileSave();
 
     Directory.CreateDirectory(_paths.GetProfileDirectory(cleanName));
     Directory.CreateDirectory(_paths.GetMasksDirectory(cleanName));

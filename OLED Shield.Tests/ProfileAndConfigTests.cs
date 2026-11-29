@@ -3,6 +3,7 @@ using OledShield.Abstractions;
 using OledShield.Infrastructure;
 using OledShield.Models;
 using OledShield.Rendering;
+using OledShield.Tests.TestHelpers;
 using Xunit;
 
 namespace OledShield.Tests;

@@ -9,7 +9,6 @@ public interface IOverlayWindow : IDisposable {
   nint Handle { get; }
   MonitorDescriptor? CurrentMonitor { get; }
   bool IsVisible { get; }
-  bool IsClickThrough { get; }
   bool ExcludeFromCapture { get; }
 
   /// <summary>
@@ -21,11 +20,6 @@ public interface IOverlayWindow : IDisposable {
   void ShowNoActivate();
   void Hide();
   void EnsureTopmost();
-
-  /// <summary>
-  /// Phase 3 hook: dynamically toggles WS_EX_TRANSPARENT so the live mask editor can capture mouse input.
-  /// </summary>
-  void SetClickThrough(bool clickThrough);
 
   /// <summary>
   /// Controls whether the overlay window is excluded from screenshots and screen capture via SetWindowDisplayAffinity.

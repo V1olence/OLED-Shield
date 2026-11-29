@@ -3,13 +3,12 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace OledShield.Infrastructure;
+namespace OledShield.Tests.TestHelpers;
 
 /// <summary>
-/// Generates sample standalone PNG mask layer files using hardware-backed vector geometry
-/// (<see cref="DrawingVisual"/> + <see cref="PngBitmapEncoder"/>) with zero CPU pixel iteration.
+/// Generates sample standalone PNG mask layer files for automated tests using WPF vector geometry.
 /// </summary>
-public static class SampleMaskGenerator {
+internal static class SampleMaskGenerator {
   public static void GenerateSolidBarMaskPng(string outputPath, int width, int height, double alpha = 1.0) {
     RenderGeometryToPng(outputPath, width, height, dc => {
       byte a = (byte)Math.Clamp((int)Math.Round(alpha * 255.0), 1, 255);

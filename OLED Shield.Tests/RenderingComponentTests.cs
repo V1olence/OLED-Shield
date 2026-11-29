@@ -103,20 +103,6 @@ public sealed class RenderingComponentTests {
   }
 
   [Fact]
-  public void AdaptiveBakedCursorTracker_RapidStartStopCyclesDoNotThrow() {
-    var monitor = new MonitorDescriptor(@"\\.\DISPLAY1", "Primary", 0, 0, 1920, 1080, true, 96, 96);
-    using var tracker = new AdaptiveBakedCursorTracker();
-    tracker.ConfigureRegions(monitor, [new PixelRect(0, 0, 100, 100)], 50, 50, 100);
-
-    for (int i = 0; i < 15; i++) {
-      tracker.Start();
-      Assert.True(tracker.IsRunning);
-      tracker.Stop();
-      Assert.False(tracker.IsRunning);
-    }
-  }
-
-  [Fact]
   public void DimmingProfile_ClearBakedMetadataResetsAllFields() {
     var profile = new DimmingProfile {
       BakedWidth = 3840,

@@ -233,7 +233,6 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
   public IReadOnlyList<string> RenderUnbakedEditPreview(
       DimmingProfile workingProfile,
       IMaskSource maskSource,
-      HoverRevealState hoverState,
       Func<string, string>? resolveMaskPath = null) {
     ObjectDisposedException.ThrowIf(_disposed, this);
     ArgumentNullException.ThrowIfNull(workingProfile);
@@ -252,9 +251,8 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
     AttachEditSwapChainVisualTree();
     CommitIfDirty();
 
-    float hoverMultiplier = hoverState.IsActive ? Math.Clamp(hoverState.RevealOpacityMultiplier, 0f, 1f) : 1f;
     Result endHr = _bakePipeline.ComposeEditPreviewOntoTarget(
-        _editPresenter.TargetBitmap, workingProfile, _width, _height, maskSource, resolveMaskPath, hoverMultiplier, warnings);
+        _editPresenter.TargetBitmap, workingProfile, _width, _height, maskSource, resolveMaskPath, 1f, warnings);
 
     if (DCompDeviceHost.IsDeviceLost(endHr)) {
       HandleDeviceLost();
@@ -277,16 +275,14 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer {
     ReleaseEditSwapChain();
   }
 
-  public void RenderBaked(HoverRevealState hoverState) {
+  public void RenderBaked() {
     ObjectDisposedException.ThrowIf(_disposed, this);
     if (!IsInitialized || !_bakedPresenter.HasSurface) {
       return;
     }
 
     AttachBakedVisualTree();
-
-    float opacity = hoverState.IsActive ? Math.Clamp(hoverState.RevealOpacityMultiplier, 0f, 1f) : 1f;
-    if (_bakedPresenter.SetOpacityIfChanged(opacity)) {
+    if (_bakedPresenter.SetOpacityIfChanged(1f)) {
       _isCompositionDirty = true;
     }
 

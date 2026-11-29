@@ -14,15 +14,13 @@ namespace OledShield.Rendering;
 /// so DWM composites the swap chain directly without GDI redirection bitmaps, focus theft, or mouse interception.
 /// </summary>
 public sealed unsafe class Win32OverlayWindow : IOverlayWindow {
-  private const WINDOW_EX_STYLE BaseOverlayExStyle =
+  private const WINDOW_EX_STYLE ClickThroughOverlayExStyle =
       WINDOW_EX_STYLE.WS_EX_TOPMOST |
       WINDOW_EX_STYLE.WS_EX_LAYERED |
       WINDOW_EX_STYLE.WS_EX_NOACTIVATE |
       WINDOW_EX_STYLE.WS_EX_NOREDIRECTIONBITMAP |
-      WINDOW_EX_STYLE.WS_EX_TOOLWINDOW;
-
-  private const WINDOW_EX_STYLE ClickThroughOverlayExStyle =
-      BaseOverlayExStyle | WINDOW_EX_STYLE.WS_EX_TRANSPARENT;
+      WINDOW_EX_STYLE.WS_EX_TOOLWINDOW |
+      WINDOW_EX_STYLE.WS_EX_TRANSPARENT;
 
   private readonly string _className;
   private readonly HINSTANCE _hInstance;
@@ -30,7 +28,6 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow {
   private HWND _hwnd;
   private bool _classRegistered;
   private bool _isVisible;
-  private bool _isClickThrough = true;
   private bool _excludeFromCapture = true;
   private bool _hasAppliedAffinityWhileVisible;
   private bool _disposed;
@@ -84,7 +81,6 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow {
   public nint Handle => (nint)_hwnd.Value;
   public MonitorDescriptor? CurrentMonitor { get; private set; }
   public bool IsVisible => _isVisible;
-  public bool IsClickThrough => _isClickThrough;
   public bool ExcludeFromCapture => _excludeFromCapture;
 
   public event EventHandler? DisplayEnvironmentChanged;
@@ -165,25 +161,6 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow {
         SET_WINDOW_POS_FLAGS.SWP_NOOWNERZORDER);
   }
 
-  public void SetClickThrough(bool clickThrough) {
-    ObjectDisposedException.ThrowIf(_disposed, this);
-    _isClickThrough = clickThrough;
-
-    WINDOW_EX_STYLE targetStyle = clickThrough ? ClickThroughOverlayExStyle : BaseOverlayExStyle;
-    PInvoke.SetWindowLong(_hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, (int)targetStyle);
-    PInvoke.SetWindowPos(
-        _hwnd,
-        HWND.HWND_TOPMOST,
-        0,
-        0,
-        0,
-        0,
-        SET_WINDOW_POS_FLAGS.SWP_NOMOVE |
-        SET_WINDOW_POS_FLAGS.SWP_NOSIZE |
-        SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE |
-        SET_WINDOW_POS_FLAGS.SWP_FRAMECHANGED);
-  }
-
   public void SetExcludeFromCapture(bool excludeFromCapture) {
     ObjectDisposedException.ThrowIf(_disposed, this);
     if (_excludeFromCapture == excludeFromCapture && _hasAppliedAffinityWhileVisible) {
@@ -214,10 +191,7 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow {
         return (LRESULT)(nint)PInvoke.MA_NOACTIVATE;
 
       case PInvoke.WM_NCHITTEST:
-        if (_isClickThrough) {
-          return (LRESULT)(nint)PInvoke.HTTRANSPARENT;
-        }
-        break;
+        return (LRESULT)(nint)PInvoke.HTTRANSPARENT;
 
       case PInvoke.WM_DISPLAYCHANGE:
       case PInvoke.WM_DPICHANGED:

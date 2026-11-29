@@ -25,10 +25,8 @@ public sealed class OverlayEngine : IDisposable {
   private readonly IndependentLayerHoverController _hoverController;
   private readonly ForegroundProfileAutoSwitcher _autoSwitcher;
 
-  // Isolated OS environment & editor extension services
-  private readonly IMaskEditorService? _maskEditorService;
+  // Isolated OS environment monitor
   private readonly IActiveWindowMonitor? _activeWindowMonitor;
-  private readonly ICursorTracker? _cursorTracker;
   private readonly IOverlayEnvironmentMonitor? _environmentMonitor;
 
   // Pre-allocated zero-closure UI thread coalescers
@@ -36,11 +34,9 @@ public sealed class OverlayEngine : IDisposable {
   private readonly UiDispatcherCoalescer _deviceRecreatedCoalescer;
   private readonly UiDispatcherCoalescer<DimmingProfile> _profileSwitchCoalescer;
   private readonly UiDispatcherCoalescer<ForegroundWindowInfo> _foregroundCoalescer;
-  private readonly UiDispatcherCoalescer<HoverRevealState> _hoverCoalescer;
 
   private MonitorDescriptor? _lastBoundMonitor;
   private DimmingProfile? _workingEditProfile;
-  private HoverRevealState _hoverState = HoverRevealState.Inactive;
   private bool _isEditMode;
   private bool _showUnbakedOnMonitor = true;
   private int _bakeGeneration;
@@ -57,9 +53,7 @@ public sealed class OverlayEngine : IDisposable {
       IOverlayWindow overlayWindow,
       IOverlayRenderer renderer,
       IGlobalHotkeyService hotkeyService,
-      IMaskEditorService? maskEditorService = null,
       IActiveWindowMonitor? activeWindowMonitor = null,
-      ICursorTracker? cursorTracker = null,
       IOverlayEnvironmentMonitor? environmentMonitor = null) {
     _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
     _monitorService = monitorService ?? throw new ArgumentNullException(nameof(monitorService));
@@ -70,16 +64,13 @@ public sealed class OverlayEngine : IDisposable {
     _hotkeyService = hotkeyService ?? throw new ArgumentNullException(nameof(hotkeyService));
     _hoverController = new IndependentLayerHoverController(_dispatcher, _renderer);
     _autoSwitcher = new ForegroundProfileAutoSwitcher(_profileRepository);
-    _maskEditorService = maskEditorService;
     _activeWindowMonitor = activeWindowMonitor;
-    _cursorTracker = cursorTracker;
     _environmentMonitor = environmentMonitor;
 
     _displayChangeCoalescer = new UiDispatcherCoalescer(_dispatcher, ApplyCoalescedDisplayEnvironmentChange);
     _deviceRecreatedCoalescer = new UiDispatcherCoalescer(_dispatcher, ApplyCoalescedDeviceRecreated);
     _profileSwitchCoalescer = new UiDispatcherCoalescer<DimmingProfile>(_dispatcher, ApplyProfileSwitch);
     _foregroundCoalescer = new UiDispatcherCoalescer<ForegroundWindowInfo>(_dispatcher, HandleForegroundWindowCore);
-    _hoverCoalescer = new UiDispatcherCoalescer<HoverRevealState>(_dispatcher, ApplyHoverStateCore);
 
     _overlayWindow.DisplayEnvironmentChanged += OnDisplayEnvironmentChanged;
     _renderer.DeviceRecreated += OnDeviceRecreated;
@@ -88,15 +79,8 @@ public sealed class OverlayEngine : IDisposable {
 
     if (_environmentMonitor is not null) {
       _environmentMonitor.ForegroundWindowChanged += OnForegroundWindowChanged;
-      _environmentMonitor.HoverStateChanged += OnHoverStateChanged;
-    } else {
-      if (_activeWindowMonitor is not null) {
-        _activeWindowMonitor.ForegroundWindowChanged += OnForegroundWindowChanged;
-      }
-
-      if (_cursorTracker is not null) {
-        _cursorTracker.HoverStateChanged += OnHoverStateChanged;
-      }
+    } else if (_activeWindowMonitor is not null) {
+      _activeWindowMonitor.ForegroundWindowChanged += OnForegroundWindowChanged;
     }
   }
 
@@ -369,18 +353,15 @@ public sealed class OverlayEngine : IDisposable {
   private void SyncEnvironmentMonitorsRunningState() {
     if (Config.IsOverlayEnabled && !_disposed) {
       if (_environmentMonitor is not null) {
-        if (!_environmentMonitor.IsRunning)
+        if (!_environmentMonitor.IsRunning) {
           _environmentMonitor.Start();
-      } else {
-        if (_activeWindowMonitor is { IsRunning: false })
-          _activeWindowMonitor.Start();
-        if (_cursorTracker is { IsRunning: false })
-          _cursorTracker.Start();
+        }
+      } else if (_activeWindowMonitor is { IsRunning: false }) {
+        _activeWindowMonitor.Start();
       }
     } else {
       _environmentMonitor?.Stop();
       _activeWindowMonitor?.Stop();
-      _cursorTracker?.Stop();
     }
   }
 
@@ -421,7 +402,6 @@ public sealed class OverlayEngine : IDisposable {
 
     if (!hasEnabledLayers) {
       _hoverController.Clear();
-      _environmentMonitor?.UpdateCursorTrackingRegion(monitor, PixelRect.Empty, 0, 0, 250);
       if (_renderer.IsInitialized) {
         _renderer.ClearIndependentLayers();
         _renderer.ClearBakedOverlay();
@@ -457,12 +437,6 @@ public sealed class OverlayEngine : IDisposable {
         _renderer.TryLoadBakedOverlayFromFile(bakedPngPath, _maskSource, regX, regY, regW, regH)) {
       _directBakedFileLoadCount++;
       _lastBakeWarning = null;
-      _environmentMonitor?.UpdateCursorTrackingRegion(
-          monitor,
-          PixelRect.Empty,
-          profile.HoverFadeOutDelayMs,
-          profile.LinkHoverDelays ? profile.HoverFadeOutDelayMs : profile.HoverFadeInDelayMs,
-          profile.HoverFadeDurationMs);
       return true;
     }
 
@@ -477,7 +451,6 @@ public sealed class OverlayEngine : IDisposable {
     string bakedPngPath = _profileRepository.GetBakedOverlayPath(profile.Name);
 
     _hoverController.Clear();
-    _environmentMonitor?.UpdateCursorTrackingRegion(monitor, PixelRect.Empty, 0, 0, 250);
     _renderer.ClearBakedOverlay();
     D2DPngExporter.DeleteFileBestEffort(bakedPngPath);
 
@@ -526,7 +499,6 @@ public sealed class OverlayEngine : IDisposable {
     }
 
     _profileRepository.SaveProfile(profile);
-    _environmentMonitor?.UpdateCursorTrackingRegion(monitor, PixelRect.Empty, 0, 0, 250);
 
     _bakeGeneration++;
     _lastBakeWarning = warnings.Count > 0 ? string.Join(" | ", warnings) : null;
@@ -548,7 +520,6 @@ public sealed class OverlayEngine : IDisposable {
     IReadOnlyList<string> warnings = _renderer.RenderUnbakedEditPreview(
         workingProfile,
         _maskSource,
-        _hoverState,
         path => _profileRepository.ResolveLayerMaskPath(workingProfile.Name, path));
     _lastBakeWarning = warnings.Count > 0 ? string.Join(" | ", warnings) : null;
   }
@@ -604,7 +575,7 @@ public sealed class OverlayEngine : IDisposable {
 
     _overlayWindow.ShowNoActivate();
     _renderer.SetVisible(true);
-    _renderer.RenderBaked(_hoverState);
+    _renderer.RenderBaked();
   }
 
   private void OnDisplayEnvironmentChanged(object? sender, EventArgs e) =>
@@ -653,10 +624,6 @@ public sealed class OverlayEngine : IDisposable {
 
     _autoSwitcher.NotifyProfileChangedExternally();
 
-    // Reset any stale hover reveal state from the outgoing profile before loading the incoming profile.
-    _hoverState = HoverRevealState.Inactive;
-    _hoverCoalescer.ResetPending(HoverRevealState.Inactive);
-
     if (_isEditMode) {
       _workingEditProfile = null;
       _isEditMode = false;
@@ -696,20 +663,6 @@ public sealed class OverlayEngine : IDisposable {
     }
   }
 
-  private void OnHoverStateChanged(object? sender, HoverRevealState hoverState) =>
-      _hoverCoalescer.Post(hoverState);
-
-  private void ApplyHoverStateCore(HoverRevealState hoverState) {
-    if (_disposed || _hoverState == hoverState) {
-      return;
-    }
-
-    _hoverState = hoverState;
-    if (IsOverlayEnabled) {
-      SyncPresentation();
-    }
-  }
-
   private void RaiseStateChanged() => StateChanged?.Invoke(this, EventArgs.Empty);
 
   public void Dispose() {
@@ -726,22 +679,13 @@ public sealed class OverlayEngine : IDisposable {
 
     if (_environmentMonitor is not null) {
       _environmentMonitor.ForegroundWindowChanged -= OnForegroundWindowChanged;
-      _environmentMonitor.HoverStateChanged -= OnHoverStateChanged;
       _environmentMonitor.Dispose();
-    } else {
-      if (_activeWindowMonitor is not null) {
-        _activeWindowMonitor.ForegroundWindowChanged -= OnForegroundWindowChanged;
-        _activeWindowMonitor.Dispose();
-      }
-
-      if (_cursorTracker is not null) {
-        _cursorTracker.HoverStateChanged -= OnHoverStateChanged;
-        _cursorTracker.Dispose();
-      }
+    } else if (_activeWindowMonitor is not null) {
+      _activeWindowMonitor.ForegroundWindowChanged -= OnForegroundWindowChanged;
+      _activeWindowMonitor.Dispose();
     }
 
     _hoverController.Dispose();
-    _maskEditorService?.Dispose();
     _hotkeyService.Dispose();
     _maskSource.Dispose();
     _renderer.Dispose();

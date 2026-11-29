@@ -135,7 +135,8 @@ public sealed class OverlayEndToEndTests {
         ReferenceMonitorWidth = 3840,
         ReferenceMonitorHeight = 2160,
         OverrideDimming = false,
-        OverrideFeather = false
+        OverrideFeatherSize = false,
+        OverrideFeatherStrength = false
       },
       new MaskRegionLayer {
         Name = "Minimap",
@@ -146,7 +147,8 @@ public sealed class OverlayEndToEndTests {
         ReferenceMonitorHeight = 2160,
         OverrideDimming = true,
         DimmingStrength = 0.88,
-        OverrideFeather = true,
+        OverrideFeatherSize = true,
+        OverrideFeatherStrength = true,
         FeatherSizePx = 68,
         FeatherStrength = 0.80
       },
@@ -569,7 +571,7 @@ public sealed class OverlayEndToEndTests {
 
     int commitsBefore = renderer.CompositionCommitCount;
     for (int iter = 0; iter < 100; iter++) {
-      renderer.RenderBaked(HoverRevealState.Inactive);
+      renderer.RenderBaked();
     }
     Assert.Equal(commitsBefore, renderer.CompositionCommitCount);
   }

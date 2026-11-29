@@ -51,7 +51,7 @@ public sealed class DimmingProfile {
   public double GlobalDimmingStrength { get; set; } = 0.65;
 
   /// <summary>
-  /// Global baseline outward feather spread in physical pixels [0, 200] inherited by layers without <see cref="MaskRegionLayer.OverrideFeather"/>.
+  /// Global baseline outward feather spread in physical pixels [0, 200] inherited by layers without <see cref="MaskRegionLayer.OverrideFeatherSize"/>.
   /// </summary>
   public int GlobalFeatherSizePx { get; set; } = 36;
 
@@ -99,23 +99,6 @@ public sealed class DimmingProfile {
   /// </summary>
   public List<MaskRegionLayer> Layers { get; set; } = [];
 
-  // --- Legacy migration-only compatibility fields (cleared to null before writing profile.json) ---
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public Guid? Id { get; set; }
-
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public string? TargetMonitorDeviceName { get; set; }
-
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public string? MaskFilePath { get; set; }
-
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public double? MasterDimmingStrength { get; set; }
-
-  // --- Optional Phase 4 Extension Metadata ---
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public HotkeyBinding? ProfileHotkey { get; set; }
-
   [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
   public string? BoundProcessName { get; set; }
 
@@ -132,31 +115,6 @@ public sealed class DimmingProfile {
     BakedRegionY = 0;
     BakedRegionWidth = 0;
     BakedRegionHeight = 0;
-  }
-
-  public void SanitizeForProfileSave() {
-    if (MasterDimmingStrength is { } legacyStrength) {
-      GlobalDimmingStrength = Math.Clamp(legacyStrength, 0.0, 1.0);
-      MasterDimmingStrength = null;
-    }
-
-    if (!string.IsNullOrWhiteSpace(MaskFilePath)) {
-      if (Layers.Count == 0) {
-        Layers.Add(new MaskRegionLayer {
-          Id = Guid.NewGuid(),
-          Name = Path.GetFileNameWithoutExtension(MaskFilePath),
-          PngFilePath = MaskFilePath,
-          IsEnabled = true,
-          OffsetX = 0,
-          OffsetY = 0
-        });
-      }
-      MaskFilePath = null;
-    }
-
-    // Strip legacy fields so profile.json strictly never stores Application Settings or legacy IDs.
-    Id = null;
-    TargetMonitorDeviceName = null;
   }
 
   public DimmingProfile Clone() => new() {
@@ -177,7 +135,6 @@ public sealed class DimmingProfile {
     HoverFadeDurationMs = HoverFadeDurationMs,
     PreviewBackgroundImagePath = PreviewBackgroundImagePath,
     Layers = Layers.Select(l => l.Clone()).ToList(),
-    ProfileHotkey = ProfileHotkey,
     BoundProcessName = BoundProcessName,
     BoundWindowTitlePattern = BoundWindowTitlePattern
   };

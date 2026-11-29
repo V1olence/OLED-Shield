@@ -489,8 +489,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
         OnPropertyChanged(nameof(ActiveMonitorCompactLabel));
         OnPropertyChanged(nameof(MonitorGridDimensionsLabel));
         OnPropertyChanged(nameof(EngineStatusText));
-        OnPropertyChanged(nameof(RuntimeMemoryBannerTitle));
-        OnPropertyChanged(nameof(RuntimeMemoryBannerSubtitle));
         RaisePreviewInvalidated();
       }
     }
@@ -656,14 +654,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
   // --- Baked Runtime Telemetry & Manifest ---
 
   public string EngineStatusText => _engine.StatusSummary;
-
-  public string RuntimeMemoryBannerTitle => _engine.HasBakedTexture
-      ? $"Baked Single-Texture Runtime Active — Profile '{ActiveProfileName}'"
-      : $"No Overlay Texture Baked Yet — Profile '{ActiveProfileName}'";
-
-  public string RuntimeMemoryBannerSubtitle => _engine.HasBakedTexture
-      ? $"Rendering 1 flattened {ActiveMonitorWidth}×{ActiveMonitorHeight} R16G16B16A16_FLOAT GPU texture ({ActiveProfileName}\\baked_overlay.png) • {_engine.LoadedEditLayerBitmapCount} source layer buffers in memory."
-      : "Click '✎ Edit Overlay' above to open the Preview Editor, add PNG layers, and click 'Save'.";
 
   public string BakedManifestHeader {
     get {
@@ -1412,8 +1402,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
     OnPropertyChanged(nameof(PreviewBackgroundImagePath));
     OnPropertyChanged(nameof(HasPreviewBackground));
     OnPropertyChanged(nameof(EngineStatusText));
-    OnPropertyChanged(nameof(RuntimeMemoryBannerTitle));
-    OnPropertyChanged(nameof(RuntimeMemoryBannerSubtitle));
     OnPropertyChanged(nameof(BakedManifestHeader));
     OnPropertyChanged(nameof(HasNoBakedLayers));
     OnPropertyChanged(nameof(HasNoEditLayers));
@@ -1479,8 +1467,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
     OnPropertyChanged(nameof(ActiveMonitorCompactLabel));
     OnPropertyChanged(nameof(MonitorGridDimensionsLabel));
     OnPropertyChanged(nameof(EngineStatusText));
-    OnPropertyChanged(nameof(RuntimeMemoryBannerTitle));
-    OnPropertyChanged(nameof(RuntimeMemoryBannerSubtitle));
   }
 
   private void OnEngineBakedCompleted(object? sender, EventArgs e) {

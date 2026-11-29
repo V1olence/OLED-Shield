@@ -8,7 +8,7 @@ namespace OledShield.Rendering;
 
 /// <summary>
 /// Shared Win32 cursor sampling, 3D game capture-box/center-lock filtering, and smoothstep math
-/// used by both <see cref="IndependentLayerHoverController"/> and <see cref="AdaptiveBakedCursorTracker"/>.
+/// used by <see cref="IndependentLayerHoverController"/>.
 /// </summary>
 internal static unsafe class GameAwareCursorSampler {
   public const int MicroJitterDeadzonePx = 2;

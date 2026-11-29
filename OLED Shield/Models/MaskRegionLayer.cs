@@ -66,21 +66,6 @@ public sealed class MaskRegionLayer {
   /// </summary>
   public bool OverrideFeatherStrength { get; set; }
 
-  /// <summary>
-  /// Legacy migration-only compatibility property so older profile.json files with "OverrideFeather": true
-  /// enable both <see cref="OverrideFeatherSize"/> and <see cref="OverrideFeatherStrength"/>.
-  /// </summary>
-  [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-  public bool? OverrideFeather {
-    get => null;
-    set {
-      if (value == true) {
-        OverrideFeatherSize = true;
-        OverrideFeatherStrength = true;
-      }
-    }
-  }
-
   public int FeatherSizePx { get; set; } = 36;
   public double FeatherStrength { get; set; } = 0.60;
 

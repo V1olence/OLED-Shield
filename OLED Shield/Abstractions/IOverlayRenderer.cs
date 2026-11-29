@@ -58,7 +58,6 @@ public interface IOverlayRenderer : IDisposable {
   IReadOnlyList<string> RenderUnbakedEditPreview(
       DimmingProfile workingProfile,
       IMaskSource maskSource,
-      HoverRevealState hoverState,
       Func<string, string>? resolveMaskPath = null);
 
   /// <summary>
@@ -69,7 +68,7 @@ public interface IOverlayRenderer : IDisposable {
   /// <summary>
   /// Ensures the compact baked DirectComposition visual is attached to the root visual.
   /// </summary>
-  void RenderBaked(HoverRevealState hoverState);
+  void RenderBaked();
 
   /// <summary>
   /// Renders each enabled layer into its own compact DirectComposition surface + visual + opacity effect group

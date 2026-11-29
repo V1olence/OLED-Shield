@@ -24,23 +24,3 @@ public enum MaskChannelMode {
   /// </summary>
   LuminanceBlackDims = 3
 }
-
-/// <summary>
-/// Controls how a loaded mask bitmap is mapped onto the target monitor's physical pixel bounds.
-/// </summary>
-public enum MaskScaleMode {
-  /// <summary>
-  /// Stretches the mask to fill the monitor's exact physical pixel dimensions.
-  /// </summary>
-  Stretch = 0,
-
-  /// <summary>
-  /// Scales uniformly to fit inside the monitor while preserving aspect ratio (unmapped bars remain 0.0 alpha).
-  /// </summary>
-  FitUniform = 1,
-
-  /// <summary>
-  /// Maps 1:1 physical pixels centered on the target monitor without scaling.
-  /// </summary>
-  CenterUnscaled = 2
-}
