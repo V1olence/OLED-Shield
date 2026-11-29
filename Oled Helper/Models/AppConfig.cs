@@ -24,6 +24,13 @@ public sealed class AppConfig
     public bool MinimizeToTrayOnClose { get; set; } = true;
 
     /// <summary>
+    /// When true (default), excludes the overlay window from screenshots and screen capture via
+    /// Win32 SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE) while keeping it visible on the monitor.
+    /// When false, the overlay is included in screenshots and screen recordings (WDA_NONE).
+    /// </summary>
+    public bool ExcludeOverlayFromCapture { get; set; } = true;
+
+    /// <summary>
     /// Win32 monitor device name (e.g., "\\.\DISPLAY1"). Empty string targets the current primary monitor.
     /// Stored strictly in Application Settings so switching profiles never alters the target monitor.
     /// </summary>

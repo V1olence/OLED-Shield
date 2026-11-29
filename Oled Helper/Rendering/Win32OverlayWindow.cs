@@ -32,6 +32,8 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow
     private bool _classRegistered;
     private bool _isVisible;
     private bool _isClickThrough = true;
+    private bool _excludeFromCapture = true;
+    private bool _hasAppliedAffinityWhileVisible;
     private bool _disposed;
 
     public Win32OverlayWindow(MonitorDescriptor initialMonitor)
@@ -80,6 +82,8 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow
             {
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Failed to create Win32 DirectComposition overlay window.");
             }
+
+            ApplyDisplayAffinity();
         }
     }
 
@@ -87,6 +91,7 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow
     public MonitorDescriptor? CurrentMonitor { get; private set; }
     public bool IsVisible => _isVisible;
     public bool IsClickThrough => _isClickThrough;
+    public bool ExcludeFromCapture => _excludeFromCapture;
 
     public event EventHandler? DisplayEnvironmentChanged;
 
@@ -139,6 +144,11 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow
 
         PInvoke.ShowWindow(_hwnd, SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE);
         EnsureTopmost();
+        if (!_hasAppliedAffinityWhileVisible)
+        {
+            ApplyDisplayAffinity();
+            _hasAppliedAffinityWhileVisible = true;
+        }
         _isVisible = true;
     }
 
@@ -188,6 +198,35 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow
             SET_WINDOW_POS_FLAGS.SWP_NOSIZE |
             SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE |
             SET_WINDOW_POS_FLAGS.SWP_FRAMECHANGED);
+    }
+
+    public void SetExcludeFromCapture(bool excludeFromCapture)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_excludeFromCapture == excludeFromCapture && _hasAppliedAffinityWhileVisible)
+        {
+            return;
+        }
+
+        _excludeFromCapture = excludeFromCapture;
+        ApplyDisplayAffinity();
+        if (_isVisible)
+        {
+            _hasAppliedAffinityWhileVisible = true;
+        }
+    }
+
+    private void ApplyDisplayAffinity()
+    {
+        if (_hwnd.IsNull)
+        {
+            return;
+        }
+
+        WINDOW_DISPLAY_AFFINITY affinity = _excludeFromCapture
+            ? WINDOW_DISPLAY_AFFINITY.WDA_EXCLUDEFROMCAPTURE
+            : WINDOW_DISPLAY_AFFINITY.WDA_NONE;
+        PInvoke.SetWindowDisplayAffinity(_hwnd, affinity);
     }
 
     private LRESULT WndProc(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam)

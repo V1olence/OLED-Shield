@@ -703,7 +703,7 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Startup & Close Behavior Section -->
+                    <!-- Behavior & Screen Capture Section -->
                     <Border Background="#0B0E14"
                             BorderBrush="#232B38"
                             BorderThickness="1"
@@ -711,7 +711,7 @@
                             Padding="14,12"
                             Margin="0,0,0,16">
                         <StackPanel>
-                            <TextBlock Text="Startup &amp; Window Behavior"
+                            <TextBlock Text="Behavior &amp; Screen Capture"
                                        FontWeight="SemiBold"
                                        Foreground="#F8FAFC"
                                        Margin="0,0,0,10" />
@@ -730,6 +730,15 @@
                                       Foreground="#E2E8F0"
                                       FontWeight="Medium" />
                             <TextBlock Text="When enabled, closing this window keeps the app running in the tray; when disabled, closing exits the app completely."
+                                       Style="{StaticResource SubLabel}"
+                                       Margin="22,2,0,12"
+                                       TextWrapping="Wrap" />
+
+                            <CheckBox Content="Exclude overlay from screenshots &amp; screen capture"
+                                      IsChecked="{Binding ExcludeOverlayFromCapture}"
+                                      Foreground="#E2E8F0"
+                                      FontWeight="Medium" />
+                            <TextBlock Text="Hides the dimming overlay from screenshots, Snipping Tool, and screen recordings while keeping it visible on your monitor."
                                        Style="{StaticResource SubLabel}"
                                        Margin="22,2,0,0"
                                        TextWrapping="Wrap" />

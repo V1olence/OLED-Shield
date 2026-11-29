@@ -349,6 +349,19 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public string CloseWindowButtonLabel => MinimizeToTrayOnClose ? "Close to Tray" : "Exit";
 
+    public bool ExcludeOverlayFromCapture
+    {
+        get => _engine.Config.ExcludeOverlayFromCapture;
+        set
+        {
+            if (_engine.Config.ExcludeOverlayFromCapture != value)
+            {
+                _engine.SetExcludeOverlayFromCapture(value);
+                OnPropertyChanged();
+            }
+        }
+    }
+
     public bool IsSettingsPopupOpen
     {
         get => _isSettingsPopupOpen;
@@ -1423,6 +1436,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(StartMinimizedToTray));
         OnPropertyChanged(nameof(MinimizeToTrayOnClose));
         OnPropertyChanged(nameof(CloseWindowButtonLabel));
+        OnPropertyChanged(nameof(ExcludeOverlayFromCapture));
         OnPropertyChanged(nameof(ShowUnbakedOnMonitor));
         OnPropertyChanged(nameof(PreviewBackgroundImagePath));
         OnPropertyChanged(nameof(HasPreviewBackground));
@@ -1500,6 +1514,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(StartMinimizedToTray));
         OnPropertyChanged(nameof(MinimizeToTrayOnClose));
         OnPropertyChanged(nameof(CloseWindowButtonLabel));
+        OnPropertyChanged(nameof(ExcludeOverlayFromCapture));
         OnPropertyChanged(nameof(ActiveMonitorWidth));
         OnPropertyChanged(nameof(ActiveMonitorHeight));
         OnPropertyChanged(nameof(ActiveMonitorCompactLabel));

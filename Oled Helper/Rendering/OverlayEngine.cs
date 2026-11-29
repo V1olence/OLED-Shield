@@ -185,6 +185,7 @@ public sealed class OverlayEngine : IDisposable
         MonitorDescriptor monitor = _monitorService.ResolveTargetMonitor(Config.TargetMonitorDeviceName);
         _lastBoundMonitor = monitor;
         _overlayWindow.MoveToMonitor(monitor);
+        _overlayWindow.SetExcludeFromCapture(Config.ExcludeOverlayFromCapture);
 
         ApplyGlobalToggleHotkey(Config.ToggleOverlayHotkey);
 
@@ -249,6 +250,20 @@ public sealed class OverlayEngine : IDisposable
     }
 
     public void ToggleOverlay() => SetOverlayEnabled(!IsOverlayEnabled);
+
+    public void SetExcludeOverlayFromCapture(bool exclude)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (Config.ExcludeOverlayFromCapture == exclude)
+        {
+            return;
+        }
+
+        Config.ExcludeOverlayFromCapture = exclude;
+        _overlayWindow.SetExcludeFromCapture(exclude);
+        _profileRepository.SaveAppConfig();
+        RaiseStateChanged();
+    }
 
     /// <summary>
     /// Updates strictly global Application Settings (target monitor &amp; global hotkey) in root config.json.
