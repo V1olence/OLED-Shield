@@ -6,7 +6,7 @@
         Icon="pack://application:,,,/Assets/app.ico"
         Width="1120"
         Height="740"
-        MinWidth="840"
+        MinWidth="880"
         MinHeight="540"
         WindowStartupLocation="CenterScreen"
         Background="#0B0D10"
@@ -568,9 +568,9 @@
         </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid x:Name="RootGrid">
         <!-- Main Two-Column Workspace -->
-        <Grid Margin="14,12,14,12">
+        <Grid x:Name="WorkspaceGrid" Margin="14,12,14,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="284" />
                 <ColumnDefinition Width="14" />
@@ -578,7 +578,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- ================= LEFT SIDEBAR ================= -->
-            <Grid Grid.Column="0">
+            <Grid x:Name="LeftSidebarGrid" Grid.Column="0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -983,7 +983,8 @@
                         </ScrollViewer.Resources>
 
                         <StackPanel>
-                            <Border Visibility="{Binding HasNoEditLayers, Converter={StaticResource BoolToVis}}"
+                            <Border x:Name="NoEditLayersPlaceholder"
+                                    Visibility="{Binding HasNoEditLayers, Converter={StaticResource BoolToVis}}"
                                     BorderBrush="#232B38"
                                     BorderThickness="1"
                                     CornerRadius="6"
@@ -1801,7 +1802,8 @@
         </Grid>
 
         <!-- ================= IN-WINDOW PREVIEW SETTINGS POPUP MODAL ================= -->
-        <Grid Visibility="{Binding IsPreviewSettingsPopupOpen, Converter={StaticResource BoolToVis}}"
+        <Grid x:Name="PreviewSettingsPopupOverlay"
+              Visibility="{Binding IsPreviewSettingsPopupOpen, Converter={StaticResource BoolToVis}}"
               Background="#C405070B"
               MouseLeftButtonDown="PreviewSettingsPopupBackdrop_MouseLeftButtonDown">
             <Border Width="520"

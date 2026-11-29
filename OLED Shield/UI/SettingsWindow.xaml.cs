@@ -18,6 +18,54 @@ public partial class SettingsWindow : Window
 
         _viewModel.RequestOpenLivePreview += OnRequestOpenLivePreview;
         _viewModel.RequestCloseLivePreview += OnRequestCloseLivePreview;
+
+        Loaded += (_, _) => UpdateMinimumWindowSize();
+        RootGrid.LayoutUpdated += (_, _) => UpdateMinimumWindowSize();
+    }
+
+    private void UpdateMinimumWindowSize()
+    {
+        if (!IsLoaded || WindowState != WindowState.Normal || RootGrid.ActualWidth <= 0 || RootGrid.ActualHeight <= 0)
+        {
+            return;
+        }
+
+        double targetScrollMinHeight = 0;
+        if (LayersItemsControl.Items.Count > 0)
+        {
+            double firstLayerHeight = LayersItemsControl.ItemContainerGenerator.ContainerFromIndex(0) is FrameworkElement firstItem &&
+                                      firstItem.DesiredSize.Height > 0
+                ? firstItem.DesiredSize.Height
+                : 38.0;
+            targetScrollMinHeight = Math.Ceiling(firstLayerHeight);
+        }
+
+        if (Math.Abs(LayersScrollViewer.MinHeight - targetScrollMinHeight) >= 0.5)
+        {
+            LayersScrollViewer.MinHeight = targetScrollMinHeight;
+        }
+
+        double extraLayersHeight = Math.Max(0, LayersScrollViewer.DesiredSize.Height - targetScrollMinHeight);
+        double mainMinHeight = Math.Max(0, MainContentBorder.DesiredSize.Height - extraLayersHeight);
+
+        double popupMinHeight = 0;
+        if (SettingsPopupOverlay.Visibility == Visibility.Visible)
+        {
+            popupMinHeight = Math.Max(popupMinHeight, SettingsPopupOverlay.DesiredSize.Height);
+        }
+        if (ProfilePopupOverlay.Visibility == Visibility.Visible)
+        {
+            popupMinHeight = Math.Max(popupMinHeight, ProfilePopupOverlay.DesiredSize.Height);
+        }
+
+        double requiredClientMinHeight = Math.Max(mainMinHeight, popupMinHeight);
+        double nonClientHeight = Math.Max(0, ActualHeight - RootGrid.ActualHeight);
+        double requiredMinHeight = Math.Ceiling(requiredClientMinHeight + nonClientHeight);
+
+        if (Math.Abs(MinHeight - requiredMinHeight) >= 1.0)
+        {
+            MinHeight = requiredMinHeight;
+        }
     }
 
     protected override void OnSourceInitialized(EventArgs e)

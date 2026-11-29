@@ -36,6 +36,66 @@ public partial class LivePreviewWindow : Window
         PreviewSurface.AttachViewModel(_viewModel);
         PreviewSurface.ViewportChanged += OnPreviewViewportChanged;
         _viewModel.PreviewInvalidated += OnPreviewInvalidated;
+
+        Loaded += (_, _) => UpdateMinimumWindowSize();
+        RootGrid.LayoutUpdated += (_, _) => UpdateMinimumWindowSize();
+    }
+
+    private void UpdateMinimumWindowSize()
+    {
+        if (!IsLoaded || WindowState != WindowState.Normal || RootGrid.ActualWidth <= 0 || RootGrid.ActualHeight <= 0)
+        {
+            return;
+        }
+
+        double targetScrollMinHeight;
+        if (LayersItemsControl.Items.Count > 0)
+        {
+            double collapsedCardHeight = 52.0;
+            if (LayersItemsControl.ItemContainerGenerator.ContainerFromIndex(0) is DependencyObject firstContainer &&
+                VisualTreeHelper.GetChildrenCount(firstContainer) > 0 &&
+                VisualTreeHelper.GetChild(firstContainer, 0) is Border cardBorder &&
+                cardBorder.Child is StackPanel cardStack &&
+                cardStack.Children.Count > 0 &&
+                cardStack.Children[0] is FrameworkElement headerGrid &&
+                headerGrid.DesiredSize.Height > 0)
+            {
+                collapsedCardHeight = headerGrid.DesiredSize.Height
+                                      + cardBorder.Padding.Top + cardBorder.Padding.Bottom
+                                      + cardBorder.BorderThickness.Top + cardBorder.BorderThickness.Bottom
+                                      + cardBorder.Margin.Top + cardBorder.Margin.Bottom;
+            }
+
+            targetScrollMinHeight = Math.Ceiling(collapsedCardHeight);
+        }
+        else
+        {
+            targetScrollMinHeight = NoEditLayersPlaceholder.DesiredSize.Height > 0
+                ? Math.Ceiling(NoEditLayersPlaceholder.DesiredSize.Height)
+                : 82.0;
+        }
+
+        if (Math.Abs(LayersScrollViewer.MinHeight - targetScrollMinHeight) >= 0.5)
+        {
+            LayersScrollViewer.MinHeight = targetScrollMinHeight;
+        }
+
+        double extraLayersHeight = Math.Max(0, LayersScrollViewer.DesiredSize.Height - targetScrollMinHeight);
+        double sidebarMinHeight = Math.Max(0, LeftSidebarGrid.DesiredSize.Height - extraLayersHeight)
+                                  + WorkspaceGrid.Margin.Top + WorkspaceGrid.Margin.Bottom;
+
+        double popupMinHeight = PreviewSettingsPopupOverlay.Visibility == Visibility.Visible
+            ? PreviewSettingsPopupOverlay.DesiredSize.Height
+            : 0;
+
+        double requiredClientMinHeight = Math.Max(sidebarMinHeight, popupMinHeight);
+        double nonClientHeight = Math.Max(0, ActualHeight - RootGrid.ActualHeight);
+        double requiredMinHeight = Math.Ceiling(requiredClientMinHeight + nonClientHeight);
+
+        if (Math.Abs(MinHeight - requiredMinHeight) >= 1.0)
+        {
+            MinHeight = requiredMinHeight;
+        }
     }
 
     protected override void OnSourceInitialized(EventArgs e)

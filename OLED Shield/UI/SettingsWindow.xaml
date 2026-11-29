@@ -5,6 +5,7 @@
         Icon="pack://application:,,,/Assets/app.ico"
         Width="980"
         MinWidth="900"
+        MinHeight="360"
         SizeToContent="Height"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
@@ -15,6 +16,66 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <!-- Dark ScrollBar Thumb & ScrollBar -->
+        <Style x:Key="DarkScrollBarThumb" TargetType="Thumb">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="ThumbBd"
+                                Background="#334155"
+                                CornerRadius="4"
+                                Margin="2" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ThumbBd" Property="Background" Value="#475569" />
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="ThumbBd" Property="Background" Value="#38BDF8" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DarkScrollBar" TargetType="ScrollBar">
+            <Setter Property="Background" Value="#0B0E14" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Vertical">
+                    <Setter Property="Width" Value="10" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                                    <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                        <Track.DecreaseRepeatButton>
+                                            <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False" />
+                                        </Track.DecreaseRepeatButton>
+                                        <Track.Thumb>
+                                            <Thumb Style="{StaticResource DarkScrollBarThumb}" />
+                                        </Track.Thumb>
+                                        <Track.IncreaseRepeatButton>
+                                            <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False" />
+                                        </Track.IncreaseRepeatButton>
+                                    </Track>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Opacity" Value="0.30" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
 
         <Style x:Key="CardBorder" TargetType="Border">
             <Setter Property="Background" Value="#13171E" />
@@ -238,11 +299,20 @@
         </Style>
     </Window.Resources>
 
-    <Grid>
-        <Border Padding="18,16,18,16">
-            <StackPanel>
+    <Grid x:Name="RootGrid">
+        <Border x:Name="MainContentBorder" Padding="18,16,18,16">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
                 <!-- ================= GLOBAL SYSTEM HEADER BAR ================= -->
-                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10" Padding="12,10">
+                <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,10" Padding="12,10">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -363,7 +433,7 @@
                 </Border>
 
                 <!-- ================= PER-PROFILE SELECTOR & FOLDER BAR ================= -->
-                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10" Padding="12,9">
+                <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,10" Padding="12,9">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -437,49 +507,63 @@
                 </Border>
 
             <!-- ================= BAKED RUNTIME & MANIFEST VIEW ================= -->
-            <StackPanel>
-                <!-- Active Preview Editor Banner while LivePreviewWindow is open -->
-                <Border Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}"
-                        Background="#0F172A"
-                        BorderBrush="#0284C7"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="14,10"
-                        Margin="0,0,0,10">
-                    <Grid>
-                        <TextBlock Text="Editing overlay in Live Layer Preview window — click 'Save' in the preview window to bake changes."
-                                   FontSize="12"
-                                   Foreground="#E2E8F0"
-                                   VerticalAlignment="Center" />
-                        <TextBlock Text="EDITING IN PREVIEW"
-                                   FontFamily="Consolas"
-                                   FontWeight="Bold"
-                                   Foreground="#38BDF8"
-                                   HorizontalAlignment="Right"
-                                   VerticalAlignment="Center" />
-                    </Grid>
-                </Border>
+            <!-- Active Preview Editor Banner while LivePreviewWindow is open -->
+            <Border Grid.Row="2"
+                    Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}"
+                    Background="#0F172A"
+                    BorderBrush="#0284C7"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="14,10"
+                    Margin="0,0,0,10">
+                <Grid>
+                    <TextBlock Text="Editing overlay in Live Layer Preview window — click 'Save' in the preview window to bake changes."
+                               FontSize="12"
+                               Foreground="#E2E8F0"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="EDITING IN PREVIEW"
+                               FontFamily="Consolas"
+                               FontWeight="Bold"
+                               Foreground="#38BDF8"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Center" />
+                </Grid>
+            </Border>
 
-                <!-- Read-Only Saved Layer Manifest -->
-                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <TextBlock Text="{Binding BakedManifestHeader}"
-                                       FontSize="13"
-                                       FontWeight="SemiBold"
-                                       Foreground="#F8FAFC"
-                                       HorizontalAlignment="Left" />
-                            <TextBlock Text="Click '✎ Edit Overlay' to open the Preview Editor"
-                                       Style="{StaticResource SubLabel}"
-                                       HorizontalAlignment="Right" />
-                        </Grid>
+            <!-- Read-Only Saved Layer Manifest -->
+            <Border Grid.Row="3" Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                        <TextBlock Text="No layers saved yet. Click '✎ Edit Overlay' to add per-region PNG masks."
-                                   Visibility="{Binding HasNoBakedLayers, Converter={StaticResource BoolToVis}}"
+                    <Grid Grid.Row="0" Margin="0,0,0,8">
+                        <TextBlock Text="{Binding BakedManifestHeader}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="#F8FAFC"
+                                   HorizontalAlignment="Left" />
+                        <TextBlock Text="Click '✎ Edit Overlay' to open the Preview Editor"
                                    Style="{StaticResource SubLabel}"
-                                   Margin="0,6,0,6" />
+                                   HorizontalAlignment="Right" />
+                    </Grid>
 
-                        <ItemsControl ItemsSource="{Binding BakedSummaryLayers}" MaxHeight="240">
+                    <TextBlock Grid.Row="1"
+                               Text="No layers saved yet. Click '✎ Edit Overlay' to add per-region PNG masks."
+                               Visibility="{Binding HasNoBakedLayers, Converter={StaticResource BoolToVis}}"
+                               Style="{StaticResource SubLabel}"
+                               Margin="0,6,0,6" />
+
+                    <ScrollViewer x:Name="LayersScrollViewer"
+                                  Grid.Row="2"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <ScrollViewer.Resources>
+                            <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
+                        </ScrollViewer.Resources>
+                        <ItemsControl x:Name="LayersItemsControl" ItemsSource="{Binding BakedSummaryLayers}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Background="#0B0E14"
@@ -549,12 +633,13 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
 
             <!-- Feedback Banner -->
-            <Border Visibility="{Binding HasFeedback, Converter={StaticResource BoolToVis}}"
+            <Border Grid.Row="4"
+                    Visibility="{Binding HasFeedback, Converter={StaticResource BoolToVis}}"
                     Background="#17202E"
                     BorderBrush="#334155"
                     BorderThickness="1"
@@ -568,7 +653,7 @@
             </Border>
 
             <!-- Footer -->
-            <Grid>
+            <Grid Grid.Row="5">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -584,11 +669,12 @@
                         Click="CloseToTray_Click"
                         Style="{StaticResource DarkButton}" />
             </Grid>
-        </StackPanel>
+        </Grid>
     </Border>
 
         <!-- ================= IN-WINDOW SETTINGS POPUP MODAL ================= -->
-        <Grid Visibility="{Binding IsSettingsPopupOpen, Converter={StaticResource BoolToVis}}"
+        <Grid x:Name="SettingsPopupOverlay"
+              Visibility="{Binding IsSettingsPopupOpen, Converter={StaticResource BoolToVis}}"
               Background="#C405070B"
               MouseLeftButtonDown="SettingsPopupBackdrop_MouseLeftButtonDown">
             <Border Width="560"
@@ -768,7 +854,8 @@
         </Grid>
 
         <!-- ================= IN-WINDOW PROFILE MANAGEMENT POPUP MODAL ================= -->
-        <Grid Visibility="{Binding IsProfilePopupOpen, Converter={StaticResource BoolToVis}}"
+        <Grid x:Name="ProfilePopupOverlay"
+              Visibility="{Binding IsProfilePopupOpen, Converter={StaticResource BoolToVis}}"
               Background="#C405070B"
               MouseLeftButtonDown="ProfilePopupBackdrop_MouseLeftButtonDown">
             <Border Width="480"
