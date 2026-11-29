@@ -94,13 +94,13 @@ public sealed class FolderProfileRepository : IProfileRepository
         sanitizedName = (proposedName ?? string.Empty).Trim().TrimEnd('.');
         if (string.IsNullOrWhiteSpace(sanitizedName))
         {
-            errorMessage = "Введите название профиля.";
+            errorMessage = "Please enter a profile name.";
             return false;
         }
 
         if (sanitizedName.Length > 64)
         {
-            errorMessage = "Название профиля не должно превышать 64 символа.";
+            errorMessage = "Profile name must not exceed 64 characters.";
             return false;
         }
 
@@ -110,13 +110,13 @@ public sealed class FolderProfileRepository : IProfileRepository
             sanitizedName.Contains('\\') ||
             sanitizedName is "." or "..")
         {
-            errorMessage = "Название профиля содержит недопустимые для папки символы.";
+            errorMessage = "Profile name contains characters that are invalid for a folder name.";
             return false;
         }
 
         if (ReservedFolderNames.Contains(sanitizedName))
         {
-            errorMessage = $"Имя '{sanitizedName}' зарезервировано системой.";
+            errorMessage = $"The name '{sanitizedName}' is reserved by the system.";
             return false;
         }
 
@@ -128,7 +128,7 @@ public sealed class FolderProfileRepository : IProfileRepository
             string targetDir = GetProfileDirectory(sanitizedName);
             if (Directory.Exists(targetDir))
             {
-                errorMessage = $"Профиль '{sanitizedName}' уже существует.";
+                errorMessage = $"Profile '{sanitizedName}' already exists.";
                 return false;
             }
         }
