@@ -936,11 +936,21 @@
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- + Add Layer Button (Opens .png dialog, always AlphaChannel) -->
+                    <!-- Collapse / Expand All Layer Cards -->
                     <Button Grid.Row="0"
+                            Content="{Binding ToggleAllLayerCardsLabel}"
+                            Command="{Binding ToggleAllLayerCardsCommand}"
+                            Style="{StaticResource SubtleButton}"
+                            FontSize="11.5"
+                            Padding="0,4"
+                            Margin="0,0,0,6" />
+
+                    <!-- + Add Layer Button (Opens .png dialog, always AlphaChannel) -->
+                    <Button Grid.Row="1"
                             Content="+ Add Layer"
                             Command="{Binding AddLayerFromFileCommand}"
                             Style="{StaticResource DarkButton}"
@@ -950,7 +960,7 @@
 
                     <!-- Scrollable Draggable Layer Cards List -->
                     <ScrollViewer x:Name="LayersScrollViewer"
-                                  Grid.Row="1"
+                                  Grid.Row="2"
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled"
                                   PreviewMouseMove="LayersScrollViewer_PreviewMouseMove"

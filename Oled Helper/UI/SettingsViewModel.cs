@@ -100,6 +100,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         StepHoverFadeDurationDownCommand = new RelayCommand(() => EditHoverFadeDurationMs -= 25);
 
         AddLayerFromFileCommand = new RelayCommand(AddLayerFromPngDialog);
+        ToggleAllLayerCardsCommand = new RelayCommand(ToggleAllLayerCards, () => EditLayers.Count > 0);
         UndoEditCommand = new RelayCommand(UndoEdit, () => CanUndoEdit);
         RedoEditCommand = new RelayCommand(RedoEdit, () => CanRedoEdit);
 
@@ -157,7 +158,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public RelayCommand StepHoverFadeDurationDownCommand { get; }
 
     public RelayCommand AddLayerFromFileCommand { get; }
+    public RelayCommand ToggleAllLayerCardsCommand { get; }
     public RelayCommand UndoEditCommand { get; }
+
+    public string ToggleAllLayerCardsLabel =>
+        EditLayers.Any(l => l.IsSettingsExpanded) ? "▴ Collapse All" : "▾ Expand All";
     public RelayCommand RedoEditCommand { get; }
 
     public bool CanUndoEdit => IsEditMode && _undoStack.Count > 0;
@@ -357,6 +362,20 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             if (_engine.Config.ExcludeOverlayFromCapture != value)
             {
                 _engine.SetExcludeOverlayFromCapture(value);
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public bool ExpandLayerCardsOnPreviewOpen
+    {
+        get => _engine.Config.ExpandLayerCardsOnPreviewOpen;
+        set
+        {
+            if (_engine.Config.ExpandLayerCardsOnPreviewOpen != value)
+            {
+                _engine.Config.ExpandLayerCardsOnPreviewOpen = value;
+                _engine.SaveConfigState();
                 OnPropertyChanged();
             }
         }
@@ -1358,6 +1377,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             _selectedEditLayer = null;
         }
 
+        foreach (LayerItemViewModel existing in EditLayers)
+        {
+            existing.PropertyChanged -= OnEditLayerItemPropertyChanged;
+        }
         EditLayers.Clear();
         if (_engine.WorkingEditProfile is { } editProfile)
         {
@@ -1372,18 +1395,38 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
                     NotifyWorkspaceModified,
                     RemoveLayer);
 
-                if (preservedExpandedStates is not null && preservedExpandedStates.TryGetValue(layer.Id, out bool isExp))
-                {
-                    vm.IsSettingsExpanded = isExp;
-                }
+                vm.IsSettingsExpanded = preservedExpandedStates is not null && preservedExpandedStates.TryGetValue(layer.Id, out bool isExp)
+                    ? isExp
+                    : _engine.Config.ExpandLayerCardsOnPreviewOpen;
+                vm.PropertyChanged += OnEditLayerItemPropertyChanged;
 
                 EditLayers.Add(vm);
             }
         }
 
         OnPropertyChanged(nameof(HasNoEditLayers));
+        OnPropertyChanged(nameof(ToggleAllLayerCardsLabel));
+        ToggleAllLayerCardsCommand.RaiseCanExecuteChanged();
         SelectedEditLayer = EditLayers.FirstOrDefault(l => l.Id == preferredSelectedId)
             ?? EditLayers.FirstOrDefault();
+    }
+
+    private void ToggleAllLayerCards()
+    {
+        bool shouldExpand = !EditLayers.Any(l => l.IsSettingsExpanded);
+        foreach (LayerItemViewModel layer in EditLayers)
+        {
+            layer.IsSettingsExpanded = shouldExpand;
+        }
+        OnPropertyChanged(nameof(ToggleAllLayerCardsLabel));
+    }
+
+    private void OnEditLayerItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LayerItemViewModel.IsSettingsExpanded))
+        {
+            OnPropertyChanged(nameof(ToggleAllLayerCardsLabel));
+        }
     }
 
     private void RefreshInheritedLayerBindings()
@@ -1437,6 +1480,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(MinimizeToTrayOnClose));
         OnPropertyChanged(nameof(CloseWindowButtonLabel));
         OnPropertyChanged(nameof(ExcludeOverlayFromCapture));
+        OnPropertyChanged(nameof(ExpandLayerCardsOnPreviewOpen));
         OnPropertyChanged(nameof(ShowUnbakedOnMonitor));
         OnPropertyChanged(nameof(PreviewBackgroundImagePath));
         OnPropertyChanged(nameof(HasPreviewBackground));
@@ -1515,6 +1559,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(MinimizeToTrayOnClose));
         OnPropertyChanged(nameof(CloseWindowButtonLabel));
         OnPropertyChanged(nameof(ExcludeOverlayFromCapture));
+        OnPropertyChanged(nameof(ExpandLayerCardsOnPreviewOpen));
         OnPropertyChanged(nameof(ActiveMonitorWidth));
         OnPropertyChanged(nameof(ActiveMonitorHeight));
         OnPropertyChanged(nameof(ActiveMonitorCompactLabel));

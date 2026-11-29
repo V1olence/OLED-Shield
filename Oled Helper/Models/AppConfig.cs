@@ -31,6 +31,12 @@ public sealed class AppConfig
     public bool ExcludeOverlayFromCapture { get; set; } = true;
 
     /// <summary>
+    /// When true, all layer cards in Live Layer Preview open expanded by default.
+    /// When false (default), layer cards start collapsed when opening Live Layer Preview.
+    /// </summary>
+    public bool ExpandLayerCardsOnPreviewOpen { get; set; } = true;
+
+    /// <summary>
     /// Win32 monitor device name (e.g., "\\.\DISPLAY1"). Empty string targets the current primary monitor.
     /// Stored strictly in Application Settings so switching profiles never alters the target monitor.
     /// </summary>

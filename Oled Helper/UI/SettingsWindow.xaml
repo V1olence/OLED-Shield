@@ -740,6 +740,15 @@
                                       FontWeight="Medium" />
                             <TextBlock Text="Hides the dimming overlay from screenshots, Snipping Tool, and screen recordings while keeping it visible on your monitor."
                                        Style="{StaticResource SubLabel}"
+                                       Margin="22,2,0,12"
+                                       TextWrapping="Wrap" />
+
+                            <CheckBox Content="Always expand layer cards when opening preview"
+                                      IsChecked="{Binding ExpandLayerCardsOnPreviewOpen}"
+                                      Foreground="#E2E8F0"
+                                      FontWeight="Medium" />
+                            <TextBlock Text="When enabled, all layer cards in Live Layer Preview open expanded; when disabled, they start collapsed."
+                                       Style="{StaticResource SubLabel}"
                                        Margin="22,2,0,0"
                                        TextWrapping="Wrap" />
                         </StackPanel>
