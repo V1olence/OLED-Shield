@@ -119,38 +119,6 @@ public partial class SettingsWindow : Window {
     base.OnClosed(e);
   }
 
-  private void SettingsPopupBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-    _viewModel.IsSettingsPopupOpen = false;
-  }
-
-  private void SettingsPopupCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-    e.Handled = true;
-  }
-
-  private void ProfilePopupBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-    _viewModel.IsProfilePopupOpen = false;
-  }
-
-  private void ProfilePopupCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-    e.Handled = true;
-  }
-
-  private void AboutPopupBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-    _viewModel.IsAboutPopupOpen = false;
-  }
-
-  private void AboutPopupCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-    e.Handled = true;
-  }
-
-  private void ThirdPartyLicensesPopupBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-    _viewModel.IsThirdPartyLicensesPopupOpen = false;
-  }
-
-  private void ThirdPartyLicensesPopupCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-    e.Handled = true;
-  }
-
   private void Window_PreviewKeyDown(object sender, KeyEventArgs e) {
     if (!_viewModel.IsCapturingHotkey) {
       if (_viewModel.IsProfilePopupOpen) {

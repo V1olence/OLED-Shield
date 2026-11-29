@@ -1,5 +1,8 @@
-# Google C# Style Guide (.editorconfig)
-# Reference: https://google.github.io/styleguide/csharp-style.html
+# Google Style Guides (.editorconfig): C#, XML/XAML, JSON
+# References:
+# - C#:   https://google.github.io/styleguide/csharp-style.html
+# - XML:  https://google.github.io/styleguide/xmlguide.html
+# - JSON: https://google.github.io/styleguide/jsoncstyleguide.xml
 
 root = true
 
@@ -10,6 +13,18 @@ insert_final_newline = true
 trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
+max_line_length = 100
+
+[*.{xml,xaml,csproj,props,targets,config,slnx,manifest}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+max_line_length = 100
+
+[*.{json,jsonc}]
+indent_style = space
+indent_size = 2
+tab_width = 2
 max_line_length = 100
 
 [*.{cs,csx}]
