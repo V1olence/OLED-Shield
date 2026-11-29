@@ -5,7 +5,7 @@
         xmlns:controls="clr-namespace:OledShield.UI.Controls"
         xmlns:modals="clr-namespace:OledShield.UI.Modals"
         Title="OLED Shield — Live Layer Preview"
-        Icon="pack://application:,,,/Assets/app.ico"
+        Icon="pack://application:,,,/OLED Shield;component/Assets/app.ico"
         Width="1120"
         Height="740"
         MinWidth="880"

@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="OLED Shield/OLED Shield.csproj" />
+  <Project Path="OLED Shield.Tests/OLED Shield.Tests.csproj" />
 </Solution>
