@@ -340,7 +340,7 @@ public sealed class OverlayEngine : IDisposable
         RaiseStateChanged();
     }
 
-    public void NotifyEditWorkspaceChanged()
+    public void NotifyEditWorkspaceChanged(bool notifyStateChanged = true)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_isEditMode || _workingEditProfile is null)
@@ -353,7 +353,10 @@ public sealed class OverlayEngine : IDisposable
             SyncPresentation();
         }
 
-        RaiseStateChanged();
+        if (notifyStateChanged)
+        {
+            RaiseStateChanged();
+        }
     }
 
     public bool BakeAndExitEditMode()

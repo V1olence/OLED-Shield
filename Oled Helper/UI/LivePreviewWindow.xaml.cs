@@ -49,7 +49,10 @@ public partial class LivePreviewWindow : Window
     private void OnPreviewInvalidated(object? sender, EventArgs e)
     {
         PreviewSurface.RefreshPreview();
-        SyncScrollBars();
+        if (!PreviewSurface.IsDraggingLayer)
+        {
+            SyncScrollBars();
+        }
     }
 
     private void OnPreviewViewportChanged(object? sender, EventArgs e)

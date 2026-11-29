@@ -290,9 +290,9 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         }
     }
 
-    public void SetOffsetsFromDrag(int targetMonitorX, int targetMonitorY)
+    public bool SetOffsetsFromDrag(int targetMonitorX, int targetMonitorY, bool notifyModified = true)
     {
-        if (_model.IsLocked) return;
+        if (_model.IsLocked) return false;
         (targetMonitorX, targetMonitorY) = ClampMonitorPosition(targetMonitorX, targetMonitorY);
         (float sx, float sy, _) = GetCurrentMonitorScale();
         int newRefX = (int)Math.Round(targetMonitorX / Math.Max(0.0001f, sx));
@@ -314,8 +314,13 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         if (changed)
         {
             OnPropertyChanged(nameof(CoordinatesDisplay));
-            _onModified();
+            if (notifyModified)
+            {
+                _onModified();
+            }
         }
+
+        return changed;
     }
 
     private (int X, int Y) ClampMonitorPosition(int x, int y)

@@ -1500,6 +1500,17 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         RaisePreviewInvalidated();
     }
 
+    public void NotifyInteractiveDragChanged()
+    {
+        if (_suppressWorkspaceCallback || _isRestoringUndo)
+        {
+            return;
+        }
+
+        _engine.NotifyEditWorkspaceChanged(notifyStateChanged: false);
+        RaisePreviewInvalidated();
+    }
+
     private void NotifyModeProperties()
     {
         OnPropertyChanged(nameof(IsEditMode));
