@@ -1,3 +1,10 @@
 {
-    "dotnet.defaultSolution": "Oled Helper.slnx"
+    "editor.rulers": [100],
+    "dotnet.formatting.organizeImportsOnFormat": true,
+    "[csharp]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false,
+        "editor.rulers": [100]
+    }
 }

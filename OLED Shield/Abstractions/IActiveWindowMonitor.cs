@@ -13,11 +13,10 @@ public readonly record struct ForegroundWindowInfo(
 /// <summary>
 /// Phase 4 Extension Point: Event-driven foreground application tracker for automatic per-app profile switching.
 /// </summary>
-public interface IActiveWindowMonitor : IDisposable
-{
-    event EventHandler<ForegroundWindowInfo>? ForegroundWindowChanged;
+public interface IActiveWindowMonitor : IDisposable {
+  event EventHandler<ForegroundWindowInfo>? ForegroundWindowChanged;
 
-    bool IsRunning { get; }
-    void Start();
-    void Stop();
+  bool IsRunning { get; }
+  void Start();
+  void Stop();
 }

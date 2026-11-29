@@ -12,12 +12,11 @@ public sealed record MonitorDescriptor(
     int Height,
     bool IsPrimary,
     uint DpiX,
-    uint DpiY)
-{
-    public int Right => Left + Width;
-    public int Bottom => Top + Height;
-    public int ScalePercent => (int)Math.Round(DpiX * 100.0 / 96.0);
+    uint DpiY) {
+  public int Right => Left + Width;
+  public int Bottom => Top + Height;
+  public int ScalePercent => (int)Math.Round(DpiX * 100.0 / 96.0);
 
-    public string DisplayLabel =>
-        $"{FriendlyName} ({Width}×{Height} @ {ScalePercent}%){(IsPrimary ? " [Primary]" : string.Empty)} — {DeviceName}";
+  public string DisplayLabel =>
+      $"{FriendlyName} ({Width}×{Height} @ {ScalePercent}%){(IsPrimary ? " [Primary]" : string.Empty)} — {DeviceName}";
 }

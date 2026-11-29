@@ -6,19 +6,18 @@ namespace OledShield.Abstractions;
 /// Coordinates OS environment signals (foreground application hooks and cursor tracking)
 /// decoupled from DirectComposition rendering and WPF UI logic.
 /// </summary>
-public interface IOverlayEnvironmentMonitor : IDisposable
-{
-    event EventHandler<ForegroundWindowInfo>? ForegroundWindowChanged;
-    event EventHandler<HoverRevealState>? HoverStateChanged;
+public interface IOverlayEnvironmentMonitor : IDisposable {
+  event EventHandler<ForegroundWindowInfo>? ForegroundWindowChanged;
+  event EventHandler<HoverRevealState>? HoverStateChanged;
 
-    bool IsRunning { get; }
+  bool IsRunning { get; }
 
-    void Start();
-    void Stop();
+  void Start();
+  void Stop();
 
-    /// <summary>
-    /// Updates cursor tracking bounds for the active monitor and dimmed region footprint.
-    /// Passing <see cref="PixelRect.Empty"/> suspends cursor hover polling.
-    /// </summary>
-    void UpdateCursorTrackingRegion(MonitorDescriptor monitor, PixelRect dimmedUnionBounds, int fadeOutDelayMs, int fadeInDelayMs, int fadeDurationMs);
+  /// <summary>
+  /// Updates cursor tracking bounds for the active monitor and dimmed region footprint.
+  /// Passing <see cref="PixelRect.Empty"/> suspends cursor hover polling.
+  /// </summary>
+  void UpdateCursorTrackingRegion(MonitorDescriptor monitor, PixelRect dimmedUnionBounds, int fadeOutDelayMs, int fadeInDelayMs, int fadeDurationMs);
 }
