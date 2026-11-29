@@ -122,7 +122,7 @@ public sealed class TrayIconManager : IDisposable
         Color accentStart = isActive ? Color.FromRgb(125, 211, 252) : Color.FromRgb(148, 163, 184);
         Color accentEnd = isActive ? Color.FromRgb(2, 132, 199) : Color.FromRgb(100, 116, 139);
         var accentBrush = new LinearGradientBrush(accentStart, accentEnd, new Point(0, 0), new Point(1, 1));
-        var monitorPen = new Pen(accentBrush, 2.4);
+        var monitorPen = new Pen(accentBrush, 2.6);
 
         Color glowColor = isActive ? Color.FromRgb(8, 46, 66) : Color.FromRgb(22, 27, 36);
         var screenFill = new LinearGradientBrush(
@@ -145,8 +145,8 @@ public sealed class TrayIconManager : IDisposable
         dotBrush.Freeze();
         dotHighlightBrush.Freeze();
 
-        var displayRect = new RectangleGeometry(new Rect(2.5, 4.5, 27, 19), 4.0, 4.0);
-        var veilGeometry = Geometry.Parse("M 3.7,17.5 L 28.3,11.5 L 28.3,20.8 Q 28.3,22.3 26.8,22.3 L 5.2,22.3 Q 3.7,22.3 3.7,20.8 Z");
+        var displayRect = new RectangleGeometry(new Rect(1.3, 3.55, 29.4, 20.7), 4.4, 4.4);
+        var veilGeometry = Geometry.Parse("M 2.6,17.6 L 29.4,11.1 L 29.4,20.0 Q 29.4,22.95 26.4,22.95 L 5.6,22.95 Q 2.6,22.95 2.6,20.0 Z");
         displayRect.Freeze();
         veilGeometry.Freeze();
 
@@ -154,14 +154,14 @@ public sealed class TrayIconManager : IDisposable
         // Pure black OLED screen with subtle bottom glow + diagonal dimming veil
         group.Children.Add(new GeometryDrawing(screenFill, null, displayRect));
         group.Children.Add(new GeometryDrawing(veilBrush, null, veilGeometry));
-        // Crisp neon OLED outline on top
+        // Crisp neon OLED outline on top (spans full 0..32 width)
         group.Children.Add(new GeometryDrawing(null, monitorPen, displayRect));
         // Minimalist floating stand bar
-        group.Children.Add(new GeometryDrawing(accentBrush, null, new RectangleGeometry(new Rect(10, 26.2, 12, 2.4), 1.2, 1.2)));
+        group.Children.Add(new GeometryDrawing(accentBrush, null, new RectangleGeometry(new Rect(9.4, 27.15, 13.2, 2.6), 1.3, 1.3)));
         // Dynamic status indicator badge (green = active, yellow/amber = paused)
-        group.Children.Add(new GeometryDrawing(haloBrush, null, new EllipseGeometry(new Point(24.5, 24.5), 6.4, 6.4)));
-        group.Children.Add(new GeometryDrawing(dotBrush, null, new EllipseGeometry(new Point(24.5, 24.5), 4.6, 4.6)));
-        group.Children.Add(new GeometryDrawing(dotHighlightBrush, null, new EllipseGeometry(new Point(23.4, 23.4), 1.4, 1.4)));
+        group.Children.Add(new GeometryDrawing(haloBrush, null, new EllipseGeometry(new Point(25.0, 25.0), 6.4, 6.4)));
+        group.Children.Add(new GeometryDrawing(dotBrush, null, new EllipseGeometry(new Point(25.0, 25.0), 4.6, 4.6)));
+        group.Children.Add(new GeometryDrawing(dotHighlightBrush, null, new EllipseGeometry(new Point(23.9, 23.9), 1.4, 1.4)));
 
         var image = new DrawingImage(group);
         image.Freeze();
