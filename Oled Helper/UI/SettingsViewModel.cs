@@ -48,6 +48,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     private bool _isCapturingHotkey;
     private bool _isLivePreviewOpen;
     private bool _isSettingsPopupOpen;
+    private bool _isPreviewSettingsPopupOpen;
 
     private bool _isProfilePopupOpen;
     private ProfilePopupMode _profilePopupMode;
@@ -75,6 +76,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         CancelEditModeCommand = new RelayCommand(CancelEditMode);
         OpenSettingsPopupCommand = new RelayCommand(() => IsSettingsPopupOpen = true);
         CloseSettingsPopupCommand = new RelayCommand(() => IsSettingsPopupOpen = false);
+        OpenPreviewSettingsPopupCommand = new RelayCommand(() => IsPreviewSettingsPopupOpen = true);
+        ClosePreviewSettingsPopupCommand = new RelayCommand(() => IsPreviewSettingsPopupOpen = false);
 
         OpenCreateProfilePopupCommand = new RelayCommand(OpenCreateProfilePopup, () => CanSwitchOrManageProfiles);
         OpenRenameProfilePopupCommand = new RelayCommand(OpenRenameProfilePopup, () => CanSwitchOrManageProfiles);
@@ -133,6 +136,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public RelayCommand CancelEditModeCommand { get; }
     public RelayCommand OpenSettingsPopupCommand { get; }
     public RelayCommand CloseSettingsPopupCommand { get; }
+    public RelayCommand OpenPreviewSettingsPopupCommand { get; }
+    public RelayCommand ClosePreviewSettingsPopupCommand { get; }
 
     public RelayCommand OpenCreateProfilePopupCommand { get; }
     public RelayCommand OpenRenameProfilePopupCommand { get; }
@@ -407,6 +412,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool IsPreviewSettingsPopupOpen
+    {
+        get => _isPreviewSettingsPopupOpen;
+        set => SetField(ref _isPreviewSettingsPopupOpen, value);
+    }
+
     public string ActiveMonitorCompactLabel =>
         $"{_engine.ActiveMonitor.FriendlyName} ({_engine.ActiveMonitor.Width}×{_engine.ActiveMonitor.Height})";
 
@@ -434,10 +445,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public string? PreviewBackgroundImagePath => CurrentProfileSource.PreviewBackgroundImagePath;
     public bool HasPreviewBackground => !string.IsNullOrWhiteSpace(PreviewBackgroundImagePath);
 
-    public string PreviewBackgroundDisplayLabel =>
-        string.IsNullOrWhiteSpace(PreviewBackgroundImagePath)
-            ? "Default Grid"
-            : Path.GetFileName(PreviewBackgroundImagePath);
 
     public void SetPreviewBackgroundPath(string? filePath)
     {
@@ -453,7 +460,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
         OnPropertyChanged(nameof(PreviewBackgroundImagePath));
         OnPropertyChanged(nameof(HasPreviewBackground));
-        OnPropertyChanged(nameof(PreviewBackgroundDisplayLabel));
         ClearPreviewBackgroundCommand.RaiseCanExecuteChanged();
         RaisePreviewInvalidated();
     }
@@ -1499,7 +1505,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ShowUnbakedOnMonitor));
         OnPropertyChanged(nameof(PreviewBackgroundImagePath));
         OnPropertyChanged(nameof(HasPreviewBackground));
-        OnPropertyChanged(nameof(PreviewBackgroundDisplayLabel));
         OnPropertyChanged(nameof(EngineStatusText));
         OnPropertyChanged(nameof(RuntimeMemoryBannerTitle));
         OnPropertyChanged(nameof(RuntimeMemoryBannerSubtitle));

@@ -568,31 +568,43 @@
         </Style>
     </Window.Resources>
 
-    <!-- Main Two-Column Workspace -->
-    <Grid Margin="14,12,14,12">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="284" />
-            <ColumnDefinition Width="14" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+    <Grid>
+        <!-- Main Two-Column Workspace -->
+        <Grid Margin="14,12,14,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="284" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-        <!-- ================= LEFT SIDEBAR ================= -->
-        <Grid Grid.Column="0">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+            <!-- ================= LEFT SIDEBAR ================= -->
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-            <!-- 1. Global Settings Block -->
-            <Border Grid.Row="0"
+                <!-- 0. Preview Settings Button -->
+                <Button Grid.Row="0"
+                        Content="⚙ Settings"
+                        Command="{Binding OpenPreviewSettingsPopupCommand}"
+                        Style="{StaticResource DarkButton}"
+                        FontSize="11.5"
+                        FontWeight="SemiBold"
+                        Padding="10,5"
+                        Margin="0,0,0,8" />
+
+            <!-- 1. Global Values Block -->
+            <Border Grid.Row="1"
                     Background="#13171E"
                     BorderBrush="#232B38"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="12,10">
                 <StackPanel>
-                    <TextBlock Text="Global Settings"
+                    <TextBlock Text="Global Values"
                                FontSize="12.5"
                                FontWeight="SemiBold"
                                Foreground="#F8FAFC"
@@ -926,7 +938,7 @@
             </Border>
 
             <!-- 2. Layers Container Card -->
-            <Border Grid.Row="1"
+            <Border Grid.Row="2"
                     Background="#13171E"
                     BorderBrush="#232B38"
                     BorderThickness="1"
@@ -1503,7 +1515,7 @@
             </Border>
 
             <!-- 3. Bottom Save Button -->
-            <Button Grid.Row="2"
+            <Button Grid.Row="3"
                     Content="Save"
                     Command="{Binding BakeOverlayCommand}"
                     Style="{StaticResource AccentButton}"
@@ -1558,19 +1570,6 @@
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center" />
                     </Border>
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock Text="Backdrop: "
-                               FontSize="11.5"
-                               Foreground="#64748B"
-                               VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding PreviewBackgroundDisplayLabel}"
-                               FontFamily="Consolas"
-                               FontSize="11.5"
-                               Foreground="#94A3B8"
-                               VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" />
                 </StackPanel>
 
                 <Button Grid.Column="2"
@@ -1797,6 +1796,85 @@
                             Background="#07090C"
                             Visibility="Collapsed" />
                 </Grid>
+            </Border>
+        </Grid>
+        </Grid>
+
+        <!-- ================= IN-WINDOW PREVIEW SETTINGS POPUP MODAL ================= -->
+        <Grid Visibility="{Binding IsPreviewSettingsPopupOpen, Converter={StaticResource BoolToVis}}"
+              Background="#C405070B"
+              MouseLeftButtonDown="PreviewSettingsPopupBackdrop_MouseLeftButtonDown">
+            <Border Width="520"
+                    Background="#13171E"
+                    BorderBrush="#334155"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="20,18"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MouseLeftButtonDown="PreviewSettingsPopupCard_MouseLeftButtonDown">
+                <StackPanel>
+                    <!-- Popup Header -->
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="⚙ Preview Settings"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="#F8FAFC"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Content="✕"
+                                Command="{Binding ClosePreviewSettingsPopupCommand}"
+                                Style="{StaticResource DarkButton}"
+                                Padding="9,3" />
+                    </Grid>
+
+                    <!-- Layer Cards & Cleanup Section -->
+                    <Border Background="#0B0E14"
+                            BorderBrush="#232B38"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="14,12"
+                            Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="Layer Cards &amp; Cleanup"
+                                       FontWeight="SemiBold"
+                                       Foreground="#F8FAFC"
+                                       Margin="0,0,0,10" />
+
+                            <CheckBox Content="Always expand layer cards when opening preview"
+                                      IsChecked="{Binding ExpandLayerCardsOnPreviewOpen}"
+                                      Foreground="#E2E8F0"
+                                      FontWeight="Medium" />
+                            <TextBlock Text="When enabled, all layer cards in Live Layer Preview open expanded; when disabled, they start collapsed."
+                                       FontSize="11.5"
+                                       Foreground="#94A3B8"
+                                       Margin="22,2,0,12"
+                                       TextWrapping="Wrap" />
+
+                            <CheckBox Content="Delete unused mask PNG from Masks\ when removing a layer"
+                                      IsChecked="{Binding DeleteUnusedMaskFilesOnLayerRemove}"
+                                      Foreground="#E2E8F0"
+                                      FontWeight="Medium" />
+                            <TextBlock Text="On Save, removes the deleted layer's PNG file from the profile's Masks\ folder if no other layer in that profile uses it."
+                                       FontSize="11.5"
+                                       Foreground="#94A3B8"
+                                       Margin="22,2,0,0"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Popup Footer -->
+                    <Button Content="Done"
+                            Command="{Binding ClosePreviewSettingsPopupCommand}"
+                            Style="{StaticResource AccentButton}"
+                            HorizontalAlignment="Right"
+                            Padding="18,6" />
+                </StackPanel>
             </Border>
         </Grid>
     </Grid>

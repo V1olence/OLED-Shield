@@ -109,8 +109,24 @@ public partial class LivePreviewWindow : Window
         PreviewSurface.SetScrollOffset(scrollOffsetX: e.NewValue, scrollOffsetY: null);
     }
 
+    private void PreviewSettingsPopupBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _viewModel.IsPreviewSettingsPopupOpen = false;
+    }
+
+    private void PreviewSettingsPopupCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _viewModel.IsPreviewSettingsPopupOpen)
+        {
+            _viewModel.IsPreviewSettingsPopupOpen = false;
+            e.Handled = true;
+            return;
+        }
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && Keyboard.FocusedElement is not TextBoxBase)
         {
             if (e.Key == Key.Z)
