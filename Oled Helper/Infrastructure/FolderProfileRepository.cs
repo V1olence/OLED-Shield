@@ -6,7 +6,7 @@ using OledShield.Models;
 namespace OledShield.Infrastructure;
 
 /// <summary>
-/// Per-folder profile repository managing %LocalAppData%\OledShield\{profileName}\:
+/// Per-folder profile repository managing %LocalAppData%\OLED Shield\{profileName}\:
 /// - {profileName}\profile.json       (profile-specific dimming &amp; layer manifest ONLY)
 /// - {profileName}\baked_overlay.png  (flattened GPU overlay texture saved as PNG)
 /// - {profileName}\Masks\             (all PNG masks belonging to this profile)

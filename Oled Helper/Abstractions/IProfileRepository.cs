@@ -3,7 +3,7 @@ using OledShield.Models;
 namespace OledShield.Abstractions;
 
 /// <summary>
-/// Manages isolated per-profile directories under %LocalAppData%\OledShield\{profileName}\,
+/// Manages isolated per-profile directories under %LocalAppData%\OLED Shield\{profileName}\,
 /// each containing <c>profile.json</c>, <c>baked_overlay.png</c>, and <c>Masks\</c>.
 /// Never stores or mutates Application Settings during profile operations.
 /// </summary>

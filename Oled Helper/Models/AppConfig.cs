@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace OledShield.Models;
 
 /// <summary>
-/// Root application settings persisted to %LocalAppData%\OledShield\config.json.
+/// Root application settings persisted to %LocalAppData%\OLED Shield\config.json.
 /// Stores ONLY global Application Settings — never profile-specific layers or dimming parameters.
 /// </summary>
 public sealed class AppConfig
@@ -56,7 +56,7 @@ public sealed class AppConfig
     public HotkeyBinding ToggleOverlayHotkey { get; set; } = HotkeyBinding.DefaultToggle;
 
     /// <summary>
-    /// Folder/display name of the currently active profile under %LocalAppData%\OledShield\{ActiveProfileName}\.
+    /// Folder/display name of the currently active profile under %LocalAppData%\OLED Shield\{ActiveProfileName}\.
     /// </summary>
     public string ActiveProfileName { get; set; } = "Default";
 

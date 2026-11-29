@@ -7,7 +7,7 @@ using OledShield.Models;
 namespace OledShield.Infrastructure;
 
 /// <summary>
-/// Atomic JSON configuration store backed by %LocalAppData%\OledShield\config.json.
+/// Atomic JSON configuration store backed by %LocalAppData%\OLED Shield\config.json.
 /// Stores strictly global Application Settings; per-profile configs live in {RootDirectory}\{ProfileName}\profile.json.
 /// </summary>
 public sealed class JsonConfigStore : IConfigStore
@@ -24,7 +24,7 @@ public sealed class JsonConfigStore : IConfigStore
     public JsonConfigStore(string? baseDirectory = null)
     {
         RootDirectory = string.IsNullOrWhiteSpace(baseDirectory)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OledShield")
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OLED Shield")
             : Path.GetFullPath(baseDirectory);
 
         Directory.CreateDirectory(RootDirectory);

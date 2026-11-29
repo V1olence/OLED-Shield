@@ -810,7 +810,7 @@
                                  Text="{Binding ProposedProfileName, UpdateSourceTrigger=PropertyChanged}"
                                  FontSize="13"
                                  Padding="9,6" />
-                        <TextBlock Text="Creates AppData\Local\OledShield\{profileName}\ with profile.json, baked_overlay.png, and Masks\."
+                        <TextBlock Text="Creates AppData\Local\OLED Shield\{profileName}\ with profile.json, baked_overlay.png, and Masks\."
                                    Style="{StaticResource SubLabel}"
                                    Margin="0,6,0,0"
                                    TextWrapping="Wrap" />
