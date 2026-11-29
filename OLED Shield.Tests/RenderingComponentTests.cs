@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
+using OledShield.Abstractions;
 using OledShield.Infrastructure;
 using OledShield.Models;
 using OledShield.Rendering;
@@ -177,5 +179,110 @@ public sealed class RenderingComponentTests {
       try { Directory.Delete(tempRoot, recursive: true); } catch { /* Best effort */ }
       try { Directory.Delete(externalDir, recursive: true); } catch { /* Best effort */ }
     }
+  }
+
+  [Fact]
+  public void HoverLayerStateMachine_HandlesDelayRevealMidFadeReversalAndReset() {
+    var monitor = new MonitorDescriptor(@"\\.\DISPLAY1", "Primary", 0, 0, 1920, 1080, true, 96, 96);
+    Guid layerId = Guid.NewGuid();
+    byte[] fullOpaqueGrid = new byte[100 * 100];
+    Array.Fill(fullOpaqueGrid, (byte)0xFF);
+    var hitMap = new LayerAlphaHitMap(0, 0, 100, 100, 100, 100, fullOpaqueGrid);
+
+    var sm = new HoverLayerStateMachine();
+    sm.Configure([new IndependentLayerHoverController.TrackedLayer(layerId, hitMap)], 100, 200, 300);
+
+    long t0 = Stopwatch.GetTimestamp();
+    long ticks105ms = (long)(0.105 * Stopwatch.Frequency);
+    long ticks150ms = (long)(0.150 * Stopwatch.Frequency);
+
+    // Before delay expires: pending, not yet revealed
+    Assert.False(sm.EvaluateAndQueueCommands(monitor, true, 50, 50, t0, out bool pending1, out bool any1));
+    Assert.True(pending1);
+    Assert.True(any1);
+    Assert.False(sm.GetLayerDesiredRevealed(layerId));
+
+    // After 105ms delay: revealed and animation command queued
+    Assert.True(sm.EvaluateAndQueueCommands(monitor, true, 50, 50, t0 + ticks105ms, out _, out _));
+    Assert.True(sm.GetLayerDesiredRevealed(layerId));
+
+    Span<HoverLayerStateMachine.PendingAnimationCommand> cmdBuf = stackalloc HoverLayerStateMachine.PendingAnimationCommand[4];
+    int cmdCount = sm.DrainPendingCommands(cmdBuf, out _, out int epoch);
+    Assert.Equal(1, cmdCount);
+    Assert.Equal(layerId, cmdBuf[0].LayerId);
+    Assert.Equal(0f, cmdBuf[0].ToOpacity);
+    Assert.Equal(epoch, cmdBuf[0].Epoch);
+
+    // Mid-fade opacity ~0.5
+    float mid = sm.GetLayerOpacity(layerId, t0 + ticks105ms + ticks150ms);
+    Assert.InRange(mid, 0.35f, 0.65f);
+
+    // Collect resets restores opacity to 1.0 and queues layerId
+    Assert.True(sm.CollectResetsToVisible());
+    Assert.False(sm.GetLayerDesiredRevealed(layerId));
+    Span<Guid> resetBuf = stackalloc Guid[4];
+    Assert.Equal(1, sm.DrainPendingResets(resetBuf, out _));
+    Assert.Equal(layerId, resetBuf[0]);
+  }
+
+  [Fact]
+  public void ForegroundProfileAutoSwitcher_SwitchesAndRestoresFallback() {
+    string tempRoot = Path.Combine(Path.GetTempPath(), $"OledShield_AutoSwitch_{Guid.NewGuid():N}");
+    Directory.CreateDirectory(tempRoot);
+    try {
+      var store = new JsonConfigStore(tempRoot);
+      var repo = new FolderProfileRepository(store);
+
+      DimmingProfile gaming = repo.CreateProfile("Gaming");
+      gaming.BoundProcessName = "cyberpunk2077.exe";
+      repo.SaveProfile(gaming);
+      repo.SetActiveProfile("Default");
+
+      var switcher = new ForegroundProfileAutoSwitcher(repo);
+
+      // Focus bound game -> switches to Gaming
+      switcher.OnForegroundWindowChanged(new ForegroundWindowInfo(1, 100, "cyberpunk2077", null, "Cyberpunk 2077"));
+      Assert.Equal("Gaming", repo.GetActive().Name);
+
+      // Focus unrelated app -> restores Default fallback
+      switcher.OnForegroundWindowChanged(new ForegroundWindowInfo(2, 200, "notepad", null, "Untitled"));
+      Assert.Equal("Default", repo.GetActive().Name);
+
+      // Focus game again, then user manually switches -> fallback cleared
+      switcher.OnForegroundWindowChanged(new ForegroundWindowInfo(1, 100, "cyberpunk2077", null, "Cyberpunk 2077"));
+      Assert.Equal("Gaming", repo.GetActive().Name);
+      switcher.NotifyProfileChangedExternally();
+      switcher.OnForegroundWindowChanged(new ForegroundWindowInfo(2, 200, "notepad", null, "Untitled"));
+      Assert.Equal("Gaming", repo.GetActive().Name);
+    } finally {
+      try { Directory.Delete(tempRoot, recursive: true); } catch { /* Best effort */ }
+    }
+  }
+
+  [Fact]
+  public void OverlayStatusFormatter_FormatsAllStates() {
+    var monitor = new MonitorDescriptor(@"\\.\DISPLAY1", "Primary", 0, 0, 3840, 2160, true, 96, 96);
+    var profile = new DimmingProfile {
+      Name = "Gaming",
+      UseIndependentLayers = true,
+      Layers = [new MaskRegionLayer { Name = "HUD", IsEnabled = true, PngFilePath = @"Masks\hud.png" }]
+    };
+
+    string edit = OverlayStatusFormatter.Format(profile, profile, monitor, true, true, true, true, true, false, 0, false);
+    Assert.Contains("EDIT MODE", edit);
+    Assert.Contains("1 Active Layer(s)", edit);
+
+    string pausedStandby = OverlayStatusFormatter.Format(profile, null, monitor, false, true, false, false, false, false, 0, false);
+    Assert.Contains("GPU Standby", pausedStandby);
+
+    string independent = OverlayStatusFormatter.Format(profile, null, monitor, false, true, true, true, true, true, 2, true);
+    Assert.Contains("Independent Layers", independent);
+    Assert.Contains("3840×2160 HDR", independent);
+    Assert.Contains("2 Live Layer(s)", independent);
+
+    profile.UseIndependentLayers = false;
+    string baked = OverlayStatusFormatter.Format(profile, null, monitor, false, true, true, true, true, false, 0, false);
+    Assert.Contains("Baked Runtime", baked);
+    Assert.Contains("3840×2160 SDR", baked);
   }
 }

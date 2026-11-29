@@ -23,6 +23,7 @@ public sealed class OverlayEngine : IDisposable {
   private readonly IOverlayRenderer _renderer;
   private readonly IGlobalHotkeyService _hotkeyService;
   private readonly IndependentLayerHoverController _hoverController;
+  private readonly ForegroundProfileAutoSwitcher _autoSwitcher;
 
   // Isolated OS environment & editor extension services
   private readonly IMaskEditorService? _maskEditorService;
@@ -40,8 +41,6 @@ public sealed class OverlayEngine : IDisposable {
   private MonitorDescriptor? _lastBoundMonitor;
   private DimmingProfile? _workingEditProfile;
   private HoverRevealState _hoverState = HoverRevealState.Inactive;
-  private string? _autoSwitchFallbackProfileName;
-  private bool _isApplyingAutoProfileSwitch;
   private bool _isEditMode;
   private bool _showUnbakedOnMonitor = true;
   private int _bakeGeneration;
@@ -70,6 +69,7 @@ public sealed class OverlayEngine : IDisposable {
     _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
     _hotkeyService = hotkeyService ?? throw new ArgumentNullException(nameof(hotkeyService));
     _hoverController = new IndependentLayerHoverController(_dispatcher, _renderer);
+    _autoSwitcher = new ForegroundProfileAutoSwitcher(_profileRepository);
     _maskEditorService = maskEditorService;
     _activeWindowMonitor = activeWindowMonitor;
     _cursorTracker = cursorTracker;
@@ -124,36 +124,18 @@ public sealed class OverlayEngine : IDisposable {
   public string? LastBakeWarning => _lastBakeWarning;
   public string? LastHotkeyWarning => _lastHotkeyWarning;
 
-  public string StatusSummary {
-    get {
-      DimmingProfile active = ActiveProfile;
-      string profileBadge = $"[{active.Name}]";
-      if (_isEditMode) {
-        int editActive = CountEnabledLayers(_workingEditProfile?.Layers);
-        string syncNote = _showUnbakedOnMonitor ? "Live Target Monitor Sync ON" : "Target Monitor Showing Previous Bake";
-        return $"{profileBadge} EDIT MODE • {editActive} Active Layer(s) • {syncNote}";
-      }
-
-      if (!IsOverlayEnabled) {
-        return _renderer.IsInitialized
-            ? $"{profileBadge} Overlay Paused (Baked Texture Retained)"
-            : $"{profileBadge} Overlay Paused (GPU Standby)";
-      }
-
-      if (!HasActiveOverlay) {
-        return $"{profileBadge} Standby — Click 'Edit Overlay' to add PNG layers and Save";
-      }
-
-      MonitorDescriptor mon = ActiveMonitor;
-      string hdrBadge = IsHdrColorSpaceActive ? "HDR" : "SDR";
-      if (active.UseIndependentLayers && HasIndependentLayers) {
-        return $"{profileBadge} Independent Layers • {mon.Width}×{mon.Height} {hdrBadge} • {IndependentLayerCount} Live Layer(s) • Hover Reveal";
-      }
-
-      int bakedCount = CountEnabledLayers(active.Layers);
-      return $"{profileBadge} Baked Runtime • {mon.Width}×{mon.Height} {hdrBadge} • {bakedCount} Layer(s) • Compact Surface";
-    }
-  }
+  public string StatusSummary => OverlayStatusFormatter.Format(
+      ActiveProfile,
+      _workingEditProfile,
+      ActiveMonitor,
+      _isEditMode,
+      _showUnbakedOnMonitor,
+      IsOverlayEnabled,
+      _renderer.IsInitialized,
+      HasActiveOverlay,
+      HasIndependentLayers,
+      IndependentLayerCount,
+      IsHdrColorSpaceActive);
 
   public void Initialize() {
     ObjectDisposedException.ThrowIf(_disposed, this);
@@ -504,35 +486,8 @@ public sealed class OverlayEngine : IDisposable {
         _maskSource,
         path => _profileRepository.ResolveLayerMaskPath(profile.Name, path));
 
-    var trackedLayers = new List<IndependentLayerHoverController.TrackedLayer>(profile.Layers.Count);
-    for (int i = 0; i < profile.Layers.Count; i++) {
-      MaskRegionLayer layer = profile.Layers[i];
-      if (!layer.IsEnabled || layer.IgnoreHover || string.IsNullOrWhiteSpace(layer.PngFilePath)) {
-        continue;
-      }
-
-      if (layer.ResolveEffectiveDimming(profile.GlobalDimmingStrength) <= 0.0005) {
-        continue;
-      }
-
-      string resolvedPath = _profileRepository.ResolveLayerMaskPath(profile.Name, layer.PngFilePath);
-      if (!File.Exists(resolvedPath)) {
-        continue;
-      }
-
-      try {
-        (float sx, float sy, _) = layer.ComputeScaleForMonitor(monitor.Width, monitor.Height);
-        int scaledX = (int)MathF.Round(layer.OffsetX * sx);
-        int scaledY = (int)MathF.Round(layer.OffsetY * sy);
-        int scaledW = Math.Max(1, (int)MathF.Round((layer.CachedImageWidth > 0 ? layer.CachedImageWidth : 1) * sx));
-        int scaledH = Math.Max(1, (int)MathF.Round((layer.CachedImageHeight > 0 ? layer.CachedImageHeight : 1) * sy));
-
-        LayerAlphaHitMap hitMap = _maskSource.BuildAlphaHitMap(resolvedPath, scaledX, scaledY, scaledW, scaledH);
-        trackedLayers.Add(new IndependentLayerHoverController.TrackedLayer(layer.Id, hitMap));
-      } catch {
-        // Ignore hit-map load error; layer warning already captured by renderer.
-      }
-    }
+    List<IndependentLayerHoverController.TrackedLayer> trackedLayers =
+        IndependentLayerHitMapBuilder.BuildTrackedLayers(profile, monitor, _maskSource, _profileRepository);
 
     _maskSource.TrimCache();
 
@@ -696,9 +651,7 @@ public sealed class OverlayEngine : IDisposable {
       return;
     }
 
-    if (!_isApplyingAutoProfileSwitch) {
-      _autoSwitchFallbackProfileName = null;
-    }
+    _autoSwitcher.NotifyProfileChangedExternally();
 
     // Reset any stale hover reveal state from the outgoing profile before loading the incoming profile.
     _hoverState = HoverRevealState.Inactive;
@@ -735,29 +688,7 @@ public sealed class OverlayEngine : IDisposable {
     }
 
     if (!_isEditMode) {
-      string? matchedProfile = _profileRepository.ResolveProfileForForegroundApp(info.ProcessName, info.WindowTitle);
-      if (matchedProfile is not null) {
-        if (!string.Equals(ActiveProfile.Name, matchedProfile, StringComparison.OrdinalIgnoreCase)) {
-          _autoSwitchFallbackProfileName ??= ActiveProfile.Name;
-          _isApplyingAutoProfileSwitch = true;
-          try {
-            _profileRepository.SetActiveProfile(matchedProfile);
-          } finally {
-            _isApplyingAutoProfileSwitch = false;
-          }
-        }
-      } else if (_autoSwitchFallbackProfileName is not null) {
-        string fallback = _autoSwitchFallbackProfileName;
-        _autoSwitchFallbackProfileName = null;
-        if (!string.Equals(ActiveProfile.Name, fallback, StringComparison.OrdinalIgnoreCase)) {
-          _isApplyingAutoProfileSwitch = true;
-          try {
-            _profileRepository.SetActiveProfile(fallback);
-          } finally {
-            _isApplyingAutoProfileSwitch = false;
-          }
-        }
-      }
+      _autoSwitcher.OnForegroundWindowChanged(info);
     }
 
     if (HasActiveOverlay && info.WindowHandle != _overlayWindow.Handle) {
