@@ -11,763 +11,179 @@
         MinWidth="880"
         MinHeight="540"
         WindowStartupLocation="CenterScreen"
-        Background="#0B0D10"
-        Foreground="#E2E8F0"
+        Background="{StaticResource SurfaceWindowBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
         FontFamily="Segoe UI"
         PreviewKeyDown="Window_PreviewKeyDown">
+  <Grid x:Name="RootGrid">
+    <!-- Main Two-Column Workspace -->
+    <Grid x:Name="WorkspaceGrid" Margin="14,12,14,12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="284"/>
+        <ColumnDefinition Width="14"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
 
+      <!-- ================= LEFT SIDEBAR ================= -->
+      <Grid x:Name="LeftSidebarGrid" Grid.Column="0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
 
-    <Grid x:Name="RootGrid">
-        <!-- Main Two-Column Workspace -->
-        <Grid x:Name="WorkspaceGrid" Margin="14,12,14,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="284" />
-                <ColumnDefinition Width="14" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <!-- 0. Preview Settings Button -->
+        <Button Grid.Row="0"
+                Content="⚙ Settings"
+                Command="{Binding OpenPreviewSettingsPopupCommand}"
+                Style="{StaticResource DarkButton}"
+                FontSize="11.5"
+                FontWeight="SemiBold"
+                Padding="10,5"
+                Margin="0,0,0,8"/>
 
-            <!-- ================= LEFT SIDEBAR ================= -->
-            <Grid x:Name="LeftSidebarGrid" Grid.Column="0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+        <!-- 1. Global Values Block -->
+        <controls:GlobalValuesPanel Grid.Row="1"/>
 
-                <!-- 0. Preview Settings Button -->
-                <Button Grid.Row="0"
-                        Content="⚙ Settings"
-                        Command="{Binding OpenPreviewSettingsPopupCommand}"
-                        Style="{StaticResource DarkButton}"
-                        FontSize="11.5"
-                        FontWeight="SemiBold"
-                        Padding="10,5"
-                        Margin="0,0,0,8" />
-
-            <!-- 1. Global Values Block -->
-            <controls:GlobalValuesPanel Grid.Row="1"/>
-
-            <!-- 2. Layers Container Card -->
-            <Border Grid.Row="2"
-                    Background="#13171E"
-                    BorderBrush="#232B38"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="10"
-                    Margin="0,10,0,10">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <!-- Collapse / Expand All Layer Cards -->
-                    <Button Grid.Row="0"
-                            Content="{Binding ToggleAllLayerCardsLabel}"
-                            Command="{Binding ToggleAllLayerCardsCommand}"
-                            Style="{StaticResource SubtleButton}"
-                            FontSize="11.5"
-                            Padding="0,4"
-                            Margin="0,0,0,6" />
-
-                    <!-- + Add Layer Button (Opens .png dialog, always AlphaChannel) -->
-                    <Button Grid.Row="1"
-                            Content="+ Add Layer"
-                            Command="{Binding AddLayerFromFileCommand}"
-                            Style="{StaticResource DarkButton}"
-                            FontWeight="SemiBold"
-                            Padding="0,6"
-                            Margin="0,0,0,10" />
-
-                    <!-- Scrollable Draggable Layer Cards List -->
-                    <ScrollViewer x:Name="LayersScrollViewer"
-                                  Grid.Row="2"
-                                  VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled"
-                                  PreviewMouseMove="LayersScrollViewer_PreviewMouseMove"
-                                  PreviewMouseLeftButtonUp="LayersScrollViewer_PreviewMouseLeftButtonUp"
-                                  LostMouseCapture="LayersScrollViewer_LostMouseCapture">
-                        <ScrollViewer.Resources>
-                            <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
-                        </ScrollViewer.Resources>
-
-                        <StackPanel>
-                            <Border x:Name="NoEditLayersPlaceholder"
-                                    Visibility="{Binding HasNoEditLayers, Converter={StaticResource BoolToVis}}"
-                                    BorderBrush="#232B38"
-                                    BorderThickness="1"
-                                    CornerRadius="6"
-                                    Padding="12,24">
-                                <TextBlock Text="No layers added yet.&#x0a;Click '+ Add Layer' to select a .png mask."
-                                           TextAlignment="Center"
-                                           Foreground="#64748B"
-                                           FontSize="11.5"
-                                           TextWrapping="Wrap" />
-                            </Border>
-
-                            <ItemsControl x:Name="LayersItemsControl"
-                                          ItemsSource="{Binding EditLayers}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type ui:LayerItemViewModel}">
-                                        <Border Background="#0B0E14"
-                                                BorderThickness="1"
-                                                CornerRadius="6"
-                                                Padding="9,8"
-                                                Margin="0,0,2,8"
-                                                PreviewMouseDown="LayerCard_PreviewMouseDown"
-                                                MouseLeftButtonDown="LayerCard_MouseLeftButtonDown">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="BorderBrush" Value="#232B38" />
-                                                    <Style.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter Property="BorderBrush" Value="#334155" />
-                                                        </Trigger>
-                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                            <Setter Property="BorderBrush" Value="#38BDF8" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-
-                                            <StackPanel>
-                                                <!-- Layer Header: Drag Grip + Checkbox + Lock + Editable Name + Delete X -->
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-
-                                                    <!-- Drag Handle -->
-                                                    <TextBlock Grid.Column="0"
-                                                               Text="⋮⋮"
-                                                               Foreground="#475569"
-                                                               FontSize="11"
-                                                               FontWeight="Bold"
-                                                               VerticalAlignment="Center"
-                                                               Margin="0,0,5,0"
-                                                               Cursor="SizeNS"
-                                                               ToolTip="Drag card up/down to reorder layer priority" />
-
-                                                    <!-- Show / Hide Layer Eye Toggle -->
-                                                    <CheckBox Grid.Column="1"
-                                                              Style="{StaticResource LayerVisibilityEyeToggle}"
-                                                              IsChecked="{Binding IsEnabled, Mode=TwoWay}"
-                                                              IsEnabled="{Binding IsUnlocked}"
-                                                              VerticalAlignment="Center"
-                                                              Margin="0,0,4,0"
-                                                              ToolTip="Show / hide layer" />
-
-                                                    <!-- Lock Toggle Button -->
-                                                    <Button Grid.Column="2"
-                                                            Command="{Binding ToggleLockCommand}"
-                                                            Cursor="Hand"
-                                                            Margin="0,0,4,0"
-                                                            ToolTip="Lock / unlock layer">
-                                                        <Button.Template>
-                                                            <ControlTemplate TargetType="Button">
-                                                                <Border x:Name="LockBd"
-                                                                        CornerRadius="4"
-                                                                        Padding="4,2"
-                                                                        BorderThickness="1"
-                                                                        Background="Transparent"
-                                                                        BorderBrush="Transparent">
-                                                                    <TextBlock x:Name="LockGlyph"
-                                                                               Text="🔓"
-                                                                               FontSize="11"
-                                                                               Foreground="#64748B"
-                                                                               VerticalAlignment="Center" />
-                                                                </Border>
-                                                                <ControlTemplate.Triggers>
-                                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                                        <Setter TargetName="LockBd" Property="Background" Value="#1E2633" />
-                                                                    </Trigger>
-                                                                    <DataTrigger Binding="{Binding IsLocked}" Value="True">
-                                                                        <Setter TargetName="LockBd" Property="Background" Value="#252014" />
-                                                                        <Setter TargetName="LockBd" Property="BorderBrush" Value="#CA8A04" />
-                                                                        <Setter TargetName="LockGlyph" Property="Text" Value="🔒" />
-                                                                        <Setter TargetName="LockGlyph" Property="Foreground" Value="#FACC15" />
-                                                                    </DataTrigger>
-                                                                </ControlTemplate.Triggers>
-                                                            </ControlTemplate>
-                                                        </Button.Template>
-                                                    </Button>
-
-                                                    <!-- Editable Layer Name -->
-                                                    <TextBox Grid.Column="3"
-                                                             Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                             IsEnabled="{Binding IsUnlocked}"
-                                                             GotKeyboardFocus="LayerNameTextBox_GotKeyboardFocus"
-                                                             LostKeyboardFocus="LayerNameTextBox_LostKeyboardFocus"
-                                                             KeyDown="NumericTextBox_KeyDown">
-                                                        <TextBox.Style>
-                                                            <Style TargetType="TextBox" BasedOn="{StaticResource LayerNameTextBox}">
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsEnabled}" Value="False">
-                                                                        <Setter Property="Foreground" Value="#64748B" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBox.Style>
-                                                    </TextBox>
-
-                                                    <!-- Delete X Button -->
-                                                    <Button Grid.Column="4"
-                                                            Content="✕"
-                                                            Command="{Binding DeleteLayerCommand}"
-                                                            Style="{StaticResource DeleteLayerButton}"
-                                                            Margin="4,0,0,0"
-                                                            ToolTip="Delete layer" />
-                                                </Grid>
-
-                                                <!-- Expanded Layer Settings -->
-                                                <StackPanel Visibility="{Binding IsSettingsExpanded, Converter={StaticResource BoolToVis}}"
-                                                            Margin="0,8,0,0">
-
-                                                    <!-- X / Y Row -->
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="8" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="*" />
-                                                        </Grid.ColumnDefinitions>
-
-                                                        <TextBlock Grid.Column="0"
-                                                                   Text="X:"
-                                                                   FontSize="11.5"
-                                                                   Foreground="#94A3B8"
-                                                                   VerticalAlignment="Center"
-                                                                   Margin="0,0,4,0" />
-                                                        <Border Grid.Column="1"
-                                                                Background="#13171E"
-                                                                BorderBrush="#2D3748"
-                                                                BorderThickness="1"
-                                                                CornerRadius="4"
-                                                                Height="23"
-                                                                Padding="3,0,5,0"
-                                                                IsEnabled="{Binding IsUnlocked}">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
-                                                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepOffsetXUpCommand}" />
-                                                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepOffsetXDownCommand}" />
-                                                                </StackPanel>
-                                                                <TextBox Grid.Column="1"
-                                                                         Style="{StaticResource SpinnerInnerTextBox}"
-                                                                         Text="{Binding OffsetX, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                                         KeyDown="NumericTextBox_KeyDown" />
-                                                                <TextBlock Grid.Column="2"
-                                                                           Text="px"
-                                                                           FontFamily="Consolas"
-                                                                           FontSize="11"
-                                                                           Foreground="#94A3B8"
-                                                                           VerticalAlignment="Center"
-                                                                           Margin="2,0,0,0" />
-                                                            </Grid>
-                                                        </Border>
-
-                                                        <TextBlock Grid.Column="3"
-                                                                   Text="Y:"
-                                                                   FontSize="11.5"
-                                                                   Foreground="#94A3B8"
-                                                                   VerticalAlignment="Center"
-                                                                   Margin="0,0,4,0" />
-                                                        <Border Grid.Column="4"
-                                                                Background="#13171E"
-                                                                BorderBrush="#2D3748"
-                                                                BorderThickness="1"
-                                                                CornerRadius="4"
-                                                                Height="23"
-                                                                Padding="3,0,5,0"
-                                                                IsEnabled="{Binding IsUnlocked}">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
-                                                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepOffsetYUpCommand}" />
-                                                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepOffsetYDownCommand}" />
-                                                                </StackPanel>
-                                                                <TextBox Grid.Column="1"
-                                                                         Style="{StaticResource SpinnerInnerTextBox}"
-                                                                         Text="{Binding OffsetY, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                                         KeyDown="NumericTextBox_KeyDown" />
-                                                                <TextBlock Grid.Column="2"
-                                                                           Text="px"
-                                                                           FontFamily="Consolas"
-                                                                           FontSize="11"
-                                                                           Foreground="#94A3B8"
-                                                                           VerticalAlignment="Center"
-                                                                           Margin="2,0,0,0" />
-                                                            </Grid>
-                                                        </Border>
-                                                    </Grid>
-
-                                                    <Border Height="1" Background="#232B38" Margin="0,8" />
-
-                                                    <!-- Per-Layer Dimming -->
-                                                    <Grid Margin="0,0,0,3">
-                                                        <TextBlock Text="Dimming:" FontSize="11.5" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" />
-                                                        <Button Content="{Binding DimmingModeBadgeText}"
-                                                                Command="{Binding ToggleDimmingModeCommand}"
-                                                                HorizontalAlignment="Right"
-                                                                ToolTip="Click to switch between Global and Layer Override">
-                                                            <Button.Style>
-                                                                <Style TargetType="Button" BasedOn="{StaticResource ModeBadgeButtonBase}">
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
-                                                                            <Setter Property="Background" Value="#252014" />
-                                                                            <Setter Property="BorderBrush" Value="#CA8A04" />
-                                                                            <Setter Property="Foreground" Value="#FACC15" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Button.Style>
-                                                        </Button>
-                                                    </Grid>
-                                                    <Grid Margin="0,0,0,7">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="8" />
-                                                            <ColumnDefinition Width="65" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <Slider Grid.Column="0"
-                                                                Minimum="0"
-                                                                Maximum="100"
-                                                                IsEnabled="{Binding IsUnlocked}"
-                                                                Value="{Binding DisplayDimmingPercent, Mode=TwoWay}">
-                                                            <Slider.Style>
-                                                                <Style TargetType="Slider" BasedOn="{StaticResource OledSlider}">
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
-                                                                            <Setter Property="Template" Value="{StaticResource OledSliderAmberTemplate}" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Slider.Style>
-                                                        </Slider>
-                                                        <Border Grid.Column="2"
-                                                                Background="#13171E"
-                                                                BorderBrush="#2D3748"
-                                                                BorderThickness="1"
-                                                                CornerRadius="4"
-                                                                Height="22"
-                                                                Padding="3,0,5,0"
-                                                                IsEnabled="{Binding IsUnlocked}">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
-                                                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepDimmingUpCommand}" />
-                                                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepDimmingDownCommand}" />
-                                                                </StackPanel>
-                                                                <TextBox Grid.Column="1"
-                                                                         FontWeight="SemiBold"
-                                                                         Text="{Binding DisplayDimmingPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                                         KeyDown="NumericTextBox_KeyDown">
-                                                                    <TextBox.Style>
-                                                                        <Style TargetType="TextBox" BasedOn="{StaticResource SpinnerInnerTextBox}">
-                                                                            <Setter Property="Foreground" Value="#38BDF8" />
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
-                                                                                    <Setter Property="Foreground" Value="#FACC15" />
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </TextBox.Style>
-                                                                </TextBox>
-                                                                <TextBlock Grid.Column="2" Text="%" FontFamily="Consolas" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="2,0,0,0" />
-                                                            </Grid>
-                                                        </Border>
-                                                    </Grid>
-
-                                                    <!-- Per-Layer Edge Softness -->
-                                                    <Grid Margin="0,0,0,3">
-                                                        <TextBlock Text="Edge Softness:" FontSize="11.5" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" />
-                                                        <Button Content="{Binding FeatherSizeModeBadgeText}"
-                                                                Command="{Binding ToggleFeatherSizeModeCommand}"
-                                                                HorizontalAlignment="Right"
-                                                                ToolTip="Click to switch between Global and Layer Override">
-                                                            <Button.Style>
-                                                                <Style TargetType="Button" BasedOn="{StaticResource ModeBadgeButtonBase}">
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding OverrideFeatherSize}" Value="True">
-                                                                            <Setter Property="Background" Value="#252014" />
-                                                                            <Setter Property="BorderBrush" Value="#CA8A04" />
-                                                                            <Setter Property="Foreground" Value="#FACC15" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Button.Style>
-                                                        </Button>
-                                                    </Grid>
-                                                    <Grid Margin="0,0,0,7">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="8" />
-                                                            <ColumnDefinition Width="65" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <Slider Grid.Column="0"
-                                                                Minimum="0"
-                                                                Maximum="200"
-                                                                IsEnabled="{Binding IsUnlocked}"
-                                                                Value="{Binding DisplayFeatherSizePx, Mode=TwoWay}">
-                                                            <Slider.Style>
-                                                                <Style TargetType="Slider" BasedOn="{StaticResource OledSlider}">
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding OverrideFeatherSize}" Value="True">
-                                                                            <Setter Property="Template" Value="{StaticResource OledSliderAmberTemplate}" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Slider.Style>
-                                                        </Slider>
-                                                        <Border Grid.Column="2"
-                                                                Background="#13171E"
-                                                                BorderBrush="#2D3748"
-                                                                BorderThickness="1"
-                                                                CornerRadius="4"
-                                                                Height="22"
-                                                                Padding="3,0,4,0"
-                                                                IsEnabled="{Binding IsUnlocked}">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
-                                                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepFeatherSizeUpCommand}" />
-                                                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepFeatherSizeDownCommand}" />
-                                                                </StackPanel>
-                                                                <TextBox Grid.Column="1"
-                                                                         Text="{Binding DisplayFeatherSizePx, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                                         KeyDown="NumericTextBox_KeyDown">
-                                                                    <TextBox.Style>
-                                                                        <Style TargetType="TextBox" BasedOn="{StaticResource SpinnerInnerTextBox}">
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding OverrideFeatherSize}" Value="True">
-                                                                                    <Setter Property="Foreground" Value="#FACC15" />
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </TextBox.Style>
-                                                                </TextBox>
-                                                                <TextBlock Grid.Column="2" Text="px" FontFamily="Consolas" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="2,0,0,0" />
-                                                            </Grid>
-                                                        </Border>
-                                                    </Grid>
-
-                                                    <!-- Per-Layer Edge Falloff -->
-                                                    <Grid Margin="0,0,0,3">
-                                                        <TextBlock Text="Edge Falloff:" FontSize="11.5" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" />
-                                                        <Button Content="{Binding FeatherStrengthModeBadgeText}"
-                                                                Command="{Binding ToggleFeatherStrengthModeCommand}"
-                                                                HorizontalAlignment="Right"
-                                                                ToolTip="Click to switch between Global and Layer Override">
-                                                            <Button.Style>
-                                                                <Style TargetType="Button" BasedOn="{StaticResource ModeBadgeButtonBase}">
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding OverrideFeatherStrength}" Value="True">
-                                                                            <Setter Property="Background" Value="#252014" />
-                                                                            <Setter Property="BorderBrush" Value="#CA8A04" />
-                                                                            <Setter Property="Foreground" Value="#FACC15" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Button.Style>
-                                                        </Button>
-                                                    </Grid>
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="8" />
-                                                            <ColumnDefinition Width="65" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <Slider Grid.Column="0"
-                                                                Minimum="0"
-                                                                Maximum="100"
-                                                                IsEnabled="{Binding IsUnlocked}"
-                                                                Value="{Binding DisplayFeatherStrengthPercent, Mode=TwoWay}">
-                                                            <Slider.Style>
-                                                                <Style TargetType="Slider" BasedOn="{StaticResource OledSlider}">
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding OverrideFeatherStrength}" Value="True">
-                                                                            <Setter Property="Template" Value="{StaticResource OledSliderAmberTemplate}" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Slider.Style>
-                                                        </Slider>
-                                                        <Border Grid.Column="2"
-                                                                Background="#13171E"
-                                                                BorderBrush="#2D3748"
-                                                                BorderThickness="1"
-                                                                CornerRadius="4"
-                                                                Height="22"
-                                                                Padding="3,0,5,0"
-                                                                IsEnabled="{Binding IsUnlocked}">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
-                                                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepFeatherStrengthUpCommand}" />
-                                                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepFeatherStrengthDownCommand}" />
-                                                                </StackPanel>
-                                                                <TextBox Grid.Column="1"
-                                                                         Text="{Binding DisplayFeatherStrengthPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                                         KeyDown="NumericTextBox_KeyDown">
-                                                                    <TextBox.Style>
-                                                                        <Style TargetType="TextBox" BasedOn="{StaticResource SpinnerInnerTextBox}">
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding OverrideFeatherStrength}" Value="True">
-                                                                                    <Setter Property="Foreground" Value="#FACC15" />
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </TextBox.Style>
-                                                                </TextBox>
-                                                                <TextBlock Grid.Column="2" Text="%" FontFamily="Consolas" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="2,0,0,0" />
-                                                            </Grid>
-                                                        </Border>
-                                                    </Grid>
-
-                                                    <!-- Per-Layer Ignore Hover Toggle (visible in Independent Layers Mode) -->
-                                                    <CheckBox Content="Ignore hover fade"
-                                                              Style="{StaticResource OledCheckBox}"
-                                                              IsChecked="{Binding IgnoreHover, Mode=TwoWay}"
-                                                              IsEnabled="{Binding IsUnlocked}"
-                                                              Visibility="{Binding DataContext.EditUseIndependentLayers, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
-                                                              FontSize="11.5"
-                                                              Foreground="#CBD5E1"
-                                                              Margin="0,8,0,0"
-                                                              ToolTip="Keep this layer dimmed even when the cursor hovers over it" />
-
-                                                    <!-- Expanded Footer: ▲ Close Settings -->
-                                                    <Border BorderBrush="#1A212C" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,5,0,0">
-                                                        <Grid>
-                                                            <Button Content="▲ Close Settings"
-                                                                    Command="{Binding ToggleSettingsExpandedCommand}"
-                                                                    Style="{StaticResource CollapseToggleButton}"
-                                                                    HorizontalAlignment="Left" />
-                                                            <TextBlock Text="{Binding ImageDimensionsDisplay}"
-                                                                       FontFamily="Consolas"
-                                                                       FontSize="11"
-                                                                       Foreground="#64748B"
-                                                                       HorizontalAlignment="Right"
-                                                                       VerticalAlignment="Center" />
-                                                        </Grid>
-                                                    </Border>
-                                                </StackPanel>
-
-                                                <!-- Collapsed Footer: ▼ Open Settings -->
-                                                <Border Visibility="{Binding IsSettingsCollapsed, Converter={StaticResource BoolToVis}}"
-                                                        BorderBrush="#1A212C"
-                                                        BorderThickness="0,1,0,0"
-                                                        Margin="0,7,0,0"
-                                                        Padding="0,5,0,0">
-                                                    <Grid>
-                                                        <Button Content="▼ Open Settings"
-                                                                Command="{Binding ToggleSettingsExpandedCommand}"
-                                                                Style="{StaticResource CollapseToggleButton}"
-                                                                HorizontalAlignment="Left" />
-                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding CoordinatesDisplay}"
-                                                                       FontFamily="Consolas"
-                                                                       FontSize="11"
-                                                                       Foreground="#64748B"
-                                                                       VerticalAlignment="Center"
-                                                                       Margin="0,0,6,0" />
-                                                            <Border Background="#17202E" BorderBrush="#2D3B4E" BorderThickness="1" CornerRadius="3" Padding="5,1">
-                                                                <TextBlock Text="{Binding DimmingShortValueText}"
-                                                                           FontFamily="Consolas"
-                                                                           FontSize="11">
-                                                                    <TextBlock.Style>
-                                                                        <Style TargetType="TextBlock">
-                                                                            <Setter Property="Foreground" Value="#38BDF8" />
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
-                                                                                    <Setter Property="Foreground" Value="#FACC15" />
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </TextBlock.Style>
-                                                                </TextBlock>
-                                                            </Border>
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Border>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-
-            <!-- 3. Bottom Save Button -->
-            <Button Grid.Row="3"
-                    Content="Save"
-                    Command="{Binding BakeOverlayCommand}"
-                    Style="{StaticResource AccentButton}"
-                    Padding="0,8" />
-        </Grid>
-
-        <!-- ================= RIGHT PREVIEW AREA ================= -->
-        <Grid Grid.Column="2">
+        <!-- 2. Layers Container Card -->
+        <Border Grid.Row="2"
+                Background="{StaticResource SurfaceCardBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="10"
+                Margin="0,10,0,10">
+          <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Top Bar above Preview (Undo/Redo + Load/Clear background + ? Hotkeys Help) -->
-            <Grid Grid.Row="0" Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <!-- Collapse / Expand All Layer Cards -->
+            <Button Grid.Row="0"
+                    Content="{Binding ToggleAllLayerCardsLabel}"
+                    Command="{Binding ToggleAllLayerCardsCommand}"
+                    Style="{StaticResource SubtleButton}"
+                    FontSize="11.5"
+                    Padding="0,4"
+                    Margin="0,0,0,6"/>
 
-                <StackPanel Grid.Column="0"
-                            Orientation="Horizontal"
-                            VerticalAlignment="Center"
-                            Margin="2,0,14,0">
-                    <CheckBox Content="Show live on monitor"
-                              Style="{StaticResource OledCheckBox}"
-                              IsChecked="{Binding ShowUnbakedOnMonitor, Mode=TwoWay}"
-                              FontSize="11.5"
-                              Foreground="#CBD5E1"
-                              VerticalAlignment="Center"
-                              ToolTip="Live overlay changes are only displayed on the monitor while the overlay itself is enabled." />
-                    <Border Width="14"
-                            Height="14"
-                            CornerRadius="7"
-                            Background="#151B24"
-                            BorderBrush="#475569"
-                            BorderThickness="1"
-                            Margin="6,0,0,0"
-                            VerticalAlignment="Center"
-                            Cursor="Help"
-                            ToolTipService.InitialShowDelay="150"
-                            ToolTip="Live overlay changes are only displayed on the monitor while the overlay itself is enabled.">
-                        <TextBlock Text="i"
-                                   FontSize="9.5"
-                                   FontWeight="Bold"
-                                   Foreground="#94A3B8"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" />
-                    </Border>
-                </StackPanel>
+            <!-- + Add Layer Button -->
+            <Button Grid.Row="1"
+                    Content="+ Add Layer"
+                    Command="{Binding AddLayerFromFileCommand}"
+                    Style="{StaticResource DarkButton}"
+                    FontWeight="SemiBold"
+                    Padding="0,6"
+                    Margin="0,0,0,10"/>
 
-                <Button Grid.Column="2"
-                        Content="↩"
-                        Command="{Binding UndoEditCommand}"
-                        ToolTip="{Binding UndoButtonTooltip}"
-                        Style="{StaticResource DarkButton}"
-                        Padding="9,4"
-                        Margin="0,0,4,0" />
+            <!-- Scrollable Draggable Layer Cards List -->
+            <ScrollViewer x:Name="LayersScrollViewer"
+                          Grid.Row="2"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          PreviewMouseMove="LayersScrollViewer_PreviewMouseMove"
+                          PreviewMouseLeftButtonUp="LayersScrollViewer_PreviewMouseLeftButtonUp"
+                          LostMouseCapture="LayersScrollViewer_LostMouseCapture">
+              <ScrollViewer.Resources>
+                <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}"/>
+              </ScrollViewer.Resources>
 
-                <Button Grid.Column="3"
-                        Content="↪"
-                        Command="{Binding RedoEditCommand}"
-                        ToolTip="{Binding RedoButtonTooltip}"
-                        Style="{StaticResource DarkButton}"
-                        Padding="9,4"
-                        Margin="0,0,10,0" />
+              <StackPanel>
+                <Border x:Name="NoEditLayersPlaceholder"
+                        Visibility="{Binding HasNoEditLayers, Converter={StaticResource BoolToVis}}"
+                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="12,24">
+                  <TextBlock Text="No layers added yet.&#x0a;Click '+ Add Layer' to select a .png mask."
+                             TextAlignment="Center"
+                             Foreground="{StaticResource TextDimBrush}"
+                             FontSize="11.5"
+                             TextWrapping="Wrap"/>
+                </Border>
 
-                <Button Grid.Column="4"
-                        Content="Load background"
-                        Command="{Binding LoadPreviewBackgroundCommand}"
-                        Style="{StaticResource DarkButton}"
-                        Padding="12,4"
-                        Margin="0,0,8,0" />
+                <ItemsControl x:Name="LayersItemsControl" ItemsSource="{Binding EditLayers}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type ui:LayerItemViewModel}">
+                      <controls:LayerCardView PreviewMouseDown="LayerCard_PreviewMouseDown"
+                                              MouseLeftButtonDown="LayerCard_MouseLeftButtonDown"/>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </Border>
 
-                <Button Grid.Column="5"
-                        Content="Clear background"
-                        Command="{Binding ClearPreviewBackgroundCommand}"
-                        Style="{StaticResource SubtleButton}"
-                        Padding="12,4"
-                        Margin="0,0,8,0" />
+        <!-- 3. Bottom Save Button -->
+        <Button Grid.Row="3"
+                Content="Save"
+                Command="{Binding BakeOverlayCommand}"
+                Style="{StaticResource AccentButton}"
+                Padding="0,8"/>
+      </Grid>
 
-                <controls:HotkeysHelpButton x:Name="HotkeysHelpButtonControl" Grid.Column="6"/>
-            </Grid>
+      <!-- ================= RIGHT PREVIEW AREA ================= -->
+      <Grid Grid.Column="2">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
 
-            <!-- Large PREVIEW Canvas Frame -->
-            <Border Grid.Row="1"
-                    Background="#07090C"
-                    BorderBrush="#232B38"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="6">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+        <controls:PreviewToolbar x:Name="PreviewToolbarControl" Grid.Row="0"/>
 
-                    <ui:LivePreviewCanvas x:Name="PreviewSurface"
-                                          Grid.Row="0"
-                                          Grid.Column="0" />
+        <!-- Large PREVIEW Canvas Frame -->
+        <Border Grid.Row="1"
+                Background="{StaticResource SurfaceCanvasBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="6">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
 
-                    <ScrollBar x:Name="VerticalPreviewScroll"
-                               Grid.Row="0"
-                               Grid.Column="1"
-                               Orientation="Vertical"
-                               Margin="4,0,0,0"
-                               Visibility="Collapsed"
-                               Style="{StaticResource DarkScrollBar}"
-                               ValueChanged="VerticalPreviewScroll_ValueChanged" />
+            <ui:LivePreviewCanvas x:Name="PreviewSurface" Grid.Row="0" Grid.Column="0"/>
 
-                    <ScrollBar x:Name="HorizontalPreviewScroll"
-                               Grid.Row="1"
-                               Grid.Column="0"
-                               Orientation="Horizontal"
-                               Margin="0,4,0,0"
-                               Visibility="Collapsed"
-                               Style="{StaticResource DarkScrollBar}"
-                               ValueChanged="HorizontalPreviewScroll_ValueChanged" />
+            <ScrollBar x:Name="VerticalPreviewScroll"
+                       Grid.Row="0"
+                       Grid.Column="1"
+                       Orientation="Vertical"
+                       Margin="4,0,0,0"
+                       Visibility="Collapsed"
+                       Style="{StaticResource DarkScrollBar}"
+                       ValueChanged="VerticalPreviewScroll_ValueChanged"/>
 
-                    <Border x:Name="ScrollCornerSpacer"
-                            Grid.Row="1"
-                            Grid.Column="1"
-                            Background="#07090C"
-                            Visibility="Collapsed" />
-                </Grid>
-            </Border>
-        </Grid>
-        </Grid>
+            <ScrollBar x:Name="HorizontalPreviewScroll"
+                       Grid.Row="1"
+                       Grid.Column="0"
+                       Orientation="Horizontal"
+                       Margin="0,4,0,0"
+                       Visibility="Collapsed"
+                       Style="{StaticResource DarkScrollBar}"
+                       ValueChanged="HorizontalPreviewScroll_ValueChanged"/>
 
-        <!-- ================= IN-WINDOW PREVIEW SETTINGS POPUP MODAL ================= -->
-        <modals:PreviewSettingsModal x:Name="PreviewSettingsPopupOverlay"
-                                     Visibility="{Binding IsPreviewSettingsPopupOpen, Converter={StaticResource BoolToVis}}"/>
+            <Border x:Name="ScrollCornerSpacer"
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    Background="{StaticResource SurfaceCanvasBrush}"
+                    Visibility="Collapsed"/>
+          </Grid>
+        </Border>
+      </Grid>
     </Grid>
+
+    <!-- ================= IN-WINDOW PREVIEW SETTINGS POPUP MODAL ================= -->
+    <modals:PreviewSettingsModal x:Name="PreviewSettingsPopupOverlay"
+                                 Visibility="{Binding IsPreviewSettingsPopupOpen, Converter={StaticResource BoolToVis}}"/>
+  </Grid>
 </Window>

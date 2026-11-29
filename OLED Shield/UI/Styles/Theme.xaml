@@ -1,0 +1,44 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Surfaces -->
+  <SolidColorBrush x:Key="SurfaceWindowBrush" Color="#0B0D10"/>
+  <SolidColorBrush x:Key="SurfaceCanvasBrush" Color="#07090C"/>
+  <SolidColorBrush x:Key="SurfaceInputBrush" Color="#0B0E14"/>
+  <SolidColorBrush x:Key="SurfaceCardBrush" Color="#13171E"/>
+  <SolidColorBrush x:Key="SurfaceSubtleBrush" Color="#151B24"/>
+  <SolidColorBrush x:Key="SurfaceBadgeBrush" Color="#17202E"/>
+  <SolidColorBrush x:Key="SurfaceButtonBrush" Color="#1E2633"/>
+  <SolidColorBrush x:Key="SurfaceButtonHoverBrush" Color="#293446"/>
+  <SolidColorBrush x:Key="SurfaceButtonPressedBrush" Color="#161D27"/>
+  <SolidColorBrush x:Key="SurfaceSelectedBrush" Color="#1E3A5F"/>
+  <SolidColorBrush x:Key="SurfaceInfoBrush" Color="#0F172A"/>
+  <SolidColorBrush x:Key="ModalBackdropBrush" Color="#C405070B"/>
+
+  <!-- Borders -->
+  <SolidColorBrush x:Key="BorderSubtleBrush" Color="#232B38"/>
+  <SolidColorBrush x:Key="BorderInputBrush" Color="#2D3748"/>
+  <SolidColorBrush x:Key="BorderBadgeBrush" Color="#2D3B4E"/>
+  <SolidColorBrush x:Key="BorderDefaultBrush" Color="#334155"/>
+  <SolidColorBrush x:Key="BorderHoverBrush" Color="#475569"/>
+
+  <!-- Text -->
+  <SolidColorBrush x:Key="TextHeadingBrush" Color="#F8FAFC"/>
+  <SolidColorBrush x:Key="TextInputBrush" Color="#F1F5F9"/>
+  <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E2E8F0"/>
+  <SolidColorBrush x:Key="TextSecondaryBrush" Color="#CBD5E1"/>
+  <SolidColorBrush x:Key="TextMutedBrush" Color="#94A3B8"/>
+  <SolidColorBrush x:Key="TextDimBrush" Color="#64748B"/>
+  <SolidColorBrush x:Key="TextWhiteBrush" Color="#FFFFFF"/>
+
+  <!-- Accents & Status -->
+  <SolidColorBrush x:Key="AccentBrush" Color="#38BDF8"/>
+  <SolidColorBrush x:Key="AccentLightBrush" Color="#7DD3FC"/>
+  <SolidColorBrush x:Key="AccentPrimaryBrush" Color="#0284C7"/>
+  <SolidColorBrush x:Key="AccentPrimaryHoverBrush" Color="#0369A1"/>
+  <SolidColorBrush x:Key="AccentPrimaryPressedBrush" Color="#075985"/>
+  <SolidColorBrush x:Key="OverrideAccentBrush" Color="#FACC15"/>
+  <SolidColorBrush x:Key="SuccessBrush" Color="#10B981"/>
+  <SolidColorBrush x:Key="DangerBrush" Color="#F87171"/>
+  <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#2A1215"/>
+  <SolidColorBrush x:Key="DangerBorderBrush" Color="#DC2626"/>
+</ResourceDictionary>

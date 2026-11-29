@@ -1,0 +1,68 @@
+<UserControl x:Class="OledShield.UI.Controls.NumericSpinner"
+             x:Name="Root"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Border Background="{Binding SpinnerBackground, ElementName=Root}"
+          BorderBrush="{StaticResource BorderInputBrush}"
+          BorderThickness="1"
+          CornerRadius="4"
+          Height="{Binding SpinnerHeight, ElementName=Root}"
+          Padding="4,0,5,0">
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+
+      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
+        <RepeatButton Content="▲"
+                      Style="{StaticResource SpinnerArrowButton}"
+                      Command="{Binding StepUpCommand, ElementName=Root}"/>
+        <RepeatButton Content="▼"
+                      Style="{StaticResource SpinnerArrowButton}"
+                      Command="{Binding StepDownCommand, ElementName=Root}"/>
+      </StackPanel>
+
+      <TextBox Grid.Column="1"
+               Text="{Binding Text, ElementName=Root, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+               KeyDown="ValueTextBox_KeyDown">
+        <TextBox.Style>
+          <Style TargetType="TextBox" BasedOn="{StaticResource SpinnerInnerTextBox}">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsAccentText, ElementName=Root}" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsOverrideActive, ElementName=Root}" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource OverrideAccentBrush}"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBox.Style>
+      </TextBox>
+
+      <TextBlock Grid.Column="2"
+                 Text="{Binding Suffix, ElementName=Root}"
+                 FontFamily="Consolas"
+                 FontSize="11"
+                 Foreground="{StaticResource TextMutedBrush}"
+                 VerticalAlignment="Center"
+                 Margin="2,0,0,0">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Setter Property="Visibility" Value="Visible"/>
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding Suffix, ElementName=Root}" Value="">
+                <Setter Property="Visibility" Value="Collapsed"/>
+              </DataTrigger>
+              <DataTrigger Binding="{Binding Suffix, ElementName=Root}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+    </Grid>
+  </Border>
+</UserControl>

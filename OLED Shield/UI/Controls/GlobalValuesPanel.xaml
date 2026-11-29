@@ -1,342 +1,203 @@
 <UserControl x:Class="OledShield.UI.Controls.GlobalValuesPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Border Background="#13171E"
-          BorderBrush="#232B38"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="12,10">
-                <StackPanel>
-                    <TextBlock Text="Global Values"
-                               FontSize="12.5"
-                               FontWeight="SemiBold"
-                               Foreground="#F8FAFC"
-                               HorizontalAlignment="Center"
-                               Margin="0,0,0,8" />
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OledShield.UI.Controls">
+  <Border Background="{StaticResource SurfaceCardBrush}"
+          BorderBrush="{StaticResource BorderSubtleBrush}"
+          BorderThickness="1"
+          CornerRadius="8"
+          Padding="12,10">
+    <StackPanel>
+      <TextBlock Text="Global Values"
+                 FontSize="12.5"
+                 FontWeight="SemiBold"
+                 Foreground="{StaticResource TextHeadingBrush}"
+                 HorizontalAlignment="Center"
+                 Margin="0,0,0,8"/>
 
-                    <!-- Global Dimming -->
-                    <TextBlock Text="Dimming:" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="68" />
-                        </Grid.ColumnDefinitions>
-                        <Slider Grid.Column="0"
-                                Style="{StaticResource OledSlider}"
-                                Minimum="0"
-                                Maximum="100"
-                                Value="{Binding EditGlobalDimmingPercent, Mode=TwoWay}" />
-                        <Border Grid.Column="2"
-                                Background="#0B0E14"
-                                BorderBrush="#2D3748"
-                                BorderThickness="1"
-                                CornerRadius="4"
-                                Height="24"
-                                Padding="4,0,5,0">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
-                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalDimmingUpCommand}" />
-                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalDimmingDownCommand}" />
-                                </StackPanel>
-                                <TextBox Grid.Column="1"
-                                         Style="{StaticResource SpinnerInnerTextBox}"
-                                         Foreground="#38BDF8"
-                                         FontWeight="SemiBold"
-                                         Text="{Binding EditGlobalDimmingPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                         KeyDown="NumericTextBox_KeyDown" />
-                                <TextBlock Grid.Column="2"
-                                           Text="%"
-                                           FontFamily="Consolas"
-                                           FontSize="11.5"
-                                           Foreground="#94A3B8"
-                                           VerticalAlignment="Center"
-                                           Margin="3,0,0,0" />
-                            </Grid>
-                        </Border>
-                    </Grid>
+      <!-- Global Dimming -->
+      <TextBlock Text="Dimming:" Style="{StaticResource SubLabel}" Margin="0,0,0,4"/>
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="8"/>
+          <ColumnDefinition Width="68"/>
+        </Grid.ColumnDefinitions>
+        <Slider Grid.Column="0"
+                Style="{StaticResource OledSlider}"
+                Minimum="0"
+                Maximum="100"
+                Value="{Binding EditGlobalDimmingPercent, Mode=TwoWay}"/>
+        <controls:NumericSpinner Grid.Column="2"
+                                 Text="{Binding EditGlobalDimmingPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                 StepUpCommand="{Binding StepGlobalDimmingUpCommand}"
+                                 StepDownCommand="{Binding StepGlobalDimmingDownCommand}"
+                                 Suffix="%"
+                                 IsAccentText="True"/>
+      </Grid>
 
-                    <Border Height="1" Background="#232B38" Margin="0,8" />
+      <Border Height="1" Background="{StaticResource BorderSubtleBrush}" Margin="0,8"/>
 
-                    <!-- Global Edge Softness -->
-                    <TextBlock Text="Edge Softness:" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="68" />
-                        </Grid.ColumnDefinitions>
-                        <Slider Grid.Column="0"
-                                Style="{StaticResource OledSlider}"
-                                Minimum="0"
-                                Maximum="200"
-                                Value="{Binding EditGlobalFeatherSizePx, Mode=TwoWay}" />
-                        <Border Grid.Column="2"
-                                Background="#0B0E14"
-                                BorderBrush="#2D3748"
-                                BorderThickness="1"
-                                CornerRadius="4"
-                                Height="24"
-                                Padding="4,0,5,0">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
-                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalFeatherSizeUpCommand}" />
-                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalFeatherSizeDownCommand}" />
-                                </StackPanel>
-                                <TextBox Grid.Column="1"
-                                         Style="{StaticResource SpinnerInnerTextBox}"
-                                         Text="{Binding EditGlobalFeatherSizePx, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                         KeyDown="NumericTextBox_KeyDown" />
-                                <TextBlock Grid.Column="2"
-                                           Text="px"
-                                           FontFamily="Consolas"
-                                           FontSize="11.5"
-                                           Foreground="#94A3B8"
-                                           VerticalAlignment="Center"
-                                           Margin="2,0,0,0" />
-                            </Grid>
-                        </Border>
-                    </Grid>
+      <!-- Global Edge Softness -->
+      <TextBlock Text="Edge Softness:" Style="{StaticResource SubLabel}" Margin="0,0,0,4"/>
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="8"/>
+          <ColumnDefinition Width="68"/>
+        </Grid.ColumnDefinitions>
+        <Slider Grid.Column="0"
+                Style="{StaticResource OledSlider}"
+                Minimum="0"
+                Maximum="200"
+                Value="{Binding EditGlobalFeatherSizePx, Mode=TwoWay}"/>
+        <controls:NumericSpinner Grid.Column="2"
+                                 Text="{Binding EditGlobalFeatherSizePx, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                 StepUpCommand="{Binding StepGlobalFeatherSizeUpCommand}"
+                                 StepDownCommand="{Binding StepGlobalFeatherSizeDownCommand}"
+                                 Suffix="px"/>
+      </Grid>
 
-                    <Border Height="1" Background="#232B38" Margin="0,8" />
+      <Border Height="1" Background="{StaticResource BorderSubtleBrush}" Margin="0,8"/>
 
-                    <!-- Global Edge Falloff -->
-                    <TextBlock Text="Edge Falloff:" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="68" />
-                        </Grid.ColumnDefinitions>
-                        <Slider Grid.Column="0"
-                                Style="{StaticResource OledSlider}"
-                                Minimum="0"
-                                Maximum="100"
-                                Value="{Binding EditGlobalFeatherStrengthPercent, Mode=TwoWay}" />
-                        <Border Grid.Column="2"
-                                Background="#0B0E14"
-                                BorderBrush="#2D3748"
-                                BorderThickness="1"
-                                CornerRadius="4"
-                                Height="24"
-                                Padding="4,0,5,0">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
-                                    <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalFeatherStrengthUpCommand}" />
-                                    <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepGlobalFeatherStrengthDownCommand}" />
-                                </StackPanel>
-                                <TextBox Grid.Column="1"
-                                         Style="{StaticResource SpinnerInnerTextBox}"
-                                         Text="{Binding EditGlobalFeatherStrengthPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                         KeyDown="NumericTextBox_KeyDown" />
-                                <TextBlock Grid.Column="2"
-                                           Text="%"
-                                           FontFamily="Consolas"
-                                           FontSize="11.5"
-                                           Foreground="#94A3B8"
-                                           VerticalAlignment="Center"
-                                           Margin="3,0,0,0" />
-                            </Grid>
-                        </Border>
-                    </Grid>
+      <!-- Global Edge Falloff -->
+      <TextBlock Text="Edge Falloff:" Style="{StaticResource SubLabel}" Margin="0,0,0,4"/>
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="8"/>
+          <ColumnDefinition Width="68"/>
+        </Grid.ColumnDefinitions>
+        <Slider Grid.Column="0"
+                Style="{StaticResource OledSlider}"
+                Minimum="0"
+                Maximum="100"
+                Value="{Binding EditGlobalFeatherStrengthPercent, Mode=TwoWay}"/>
+        <controls:NumericSpinner Grid.Column="2"
+                                 Text="{Binding EditGlobalFeatherStrengthPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                 StepUpCommand="{Binding StepGlobalFeatherStrengthUpCommand}"
+                                 StepDownCommand="{Binding StepGlobalFeatherStrengthDownCommand}"
+                                 Suffix="%"/>
+      </Grid>
 
-                    <Border Height="1" Background="#232B38" Margin="0,9,0,8" />
+      <Border Height="1" Background="{StaticResource BorderSubtleBrush}" Margin="0,9,0,8"/>
 
-                    <!-- Independent Layers (Hover Reveal) Mode Toggle -->
-                    <CheckBox Content="Independent Layers (Hover)"
-                              Style="{StaticResource OledCheckBox}"
-                              IsChecked="{Binding EditUseIndependentLayers, Mode=TwoWay}"
-                              FontSize="11.5"
-                              FontWeight="SemiBold"
-                              Foreground="#E2E8F0"
-                              ToolTip="Keep layers independent (no baking) and smoothly fade each layer out when hovered by the cursor (VRR/OLED flicker-free)" />
+      <!-- Independent Layers (Hover Reveal) Mode Toggle -->
+      <CheckBox Content="Independent Layers (Hover)"
+                Style="{StaticResource OledCheckBox}"
+                IsChecked="{Binding EditUseIndependentLayers, Mode=TwoWay}"
+                FontSize="11.5"
+                FontWeight="SemiBold"
+                Foreground="{StaticResource TextPrimaryBrush}"
+                ToolTip="Keep layers independent (no baking) and smoothly fade each layer out when hovered by the cursor (VRR/OLED flicker-free)"/>
 
-                    <!-- Hover Delay (Out / Chain Link / In) & Fade Duration -->
-                    <StackPanel Visibility="{Binding EditUseIndependentLayers, Converter={StaticResource BoolToVis}}"
-                                Margin="0,8,0,0">
+      <!-- Hover Delay (Out / Chain Link / In) & Fade Duration -->
+      <StackPanel Visibility="{Binding EditUseIndependentLayers, Converter={StaticResource BoolToVis}}"
+                  Margin="0,8,0,0">
+        <Grid Margin="0,0,0,3">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="30"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="Out Delay:" FontSize="11" Foreground="{StaticResource TextMutedBrush}"/>
+          <TextBlock Grid.Column="2" Text="In Delay:" FontSize="11" Foreground="{StaticResource TextMutedBrush}"/>
+        </Grid>
 
-                        <!-- Fade-Out Delay / Chain Link / Fade-In Delay -->
-                        <Grid Margin="0,0,0,3">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="30" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Out Delay:" FontSize="11" Foreground="#94A3B8" />
-                            <TextBlock Grid.Column="2" Text="In Delay:" FontSize="11" Foreground="#94A3B8" />
-                        </Grid>
+        <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="30"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
 
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="30" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
+          <controls:NumericSpinner Grid.Column="0"
+                                   Text="{Binding EditHoverFadeOutDelayMs, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                   StepUpCommand="{Binding StepHoverFadeOutDelayUpCommand}"
+                                   StepDownCommand="{Binding StepHoverFadeOutDelayDownCommand}"
+                                   Suffix="ms"/>
 
-                            <!-- Out Delay Spinner -->
-                            <Border Grid.Column="0"
-                                    Background="#0B0E14"
-                                    BorderBrush="#2D3748"
-                                    BorderThickness="1"
-                                    CornerRadius="4"
-                                    Height="24"
-                                    Padding="4,0,4,0">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
-                                        <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepHoverFadeOutDelayUpCommand}" />
-                                        <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepHoverFadeOutDelayDownCommand}" />
-                                    </StackPanel>
-                                    <TextBox Grid.Column="1"
-                                             Style="{StaticResource SpinnerInnerTextBox}"
-                                             Text="{Binding EditHoverFadeOutDelayMs, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                             KeyDown="NumericTextBox_KeyDown" />
-                                    <TextBlock Grid.Column="2" Text="ms" FontFamily="Consolas" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" Margin="2,0,0,0" />
-                                </Grid>
-                            </Border>
+          <!-- Chain Link Toggle -->
+          <ToggleButton Grid.Column="1"
+                        IsChecked="{Binding EditLinkHoverDelays, Mode=TwoWay}"
+                        Width="24"
+                        Height="24"
+                        Cursor="Hand"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        ToolTip="Link / unlink Out and In delays">
+            <ToggleButton.Template>
+              <ControlTemplate TargetType="ToggleButton">
+                <Border x:Name="ChainBd"
+                        Background="{StaticResource SurfaceSubtleBrush}"
+                        BorderBrush="{StaticResource BorderInputBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4">
+                  <Canvas Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Path x:Name="ChainLeft"
+                          Data="M 5.5,4.2 L 3.8,4.2 C 2.3,4.2 1.2,5.4 1.2,7 C 1.2,8.6 2.3,9.8 3.8,9.8 L 5.5,9.8"
+                          Stroke="{StaticResource TextDimBrush}"
+                          StrokeThickness="1.4"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"/>
+                    <Path x:Name="ChainRight"
+                          Data="M 8.5,4.2 L 10.2,4.2 C 11.7,4.2 12.8,5.4 12.8,7 C 12.8,8.6 11.7,9.8 10.2,9.8 L 8.5,9.8"
+                          Stroke="{StaticResource TextDimBrush}"
+                          StrokeThickness="1.4"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"/>
+                    <Path x:Name="ChainBridge"
+                          Data="M 4.6,7 L 9.4,7"
+                          Stroke="{StaticResource AccentBrush}"
+                          StrokeThickness="1.4"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          Visibility="Collapsed"/>
+                  </Canvas>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="ChainBd" Property="Background" Value="{StaticResource SurfaceSelectedBrush}"/>
+                    <Setter TargetName="ChainBd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                    <Setter TargetName="ChainLeft" Property="Stroke" Value="{StaticResource AccentBrush}"/>
+                    <Setter TargetName="ChainRight" Property="Stroke" Value="{StaticResource AccentBrush}"/>
+                    <Setter TargetName="ChainBridge" Property="Visibility" Value="Visible"/>
+                  </Trigger>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="ChainBd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </ToggleButton.Template>
+          </ToggleButton>
 
-                            <!-- Chain Link Toggle -->
-                            <ToggleButton Grid.Column="1"
-                                          IsChecked="{Binding EditLinkHoverDelays, Mode=TwoWay}"
-                                          Width="24"
-                                          Height="24"
-                                          Cursor="Hand"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          ToolTip="Link / unlink Out and In delays">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="ChainBd"
-                                                Background="#151B24"
-                                                BorderBrush="#2D3748"
-                                                BorderThickness="1"
-                                                CornerRadius="4">
-                                            <Canvas Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <!-- Left link -->
-                                                <Path x:Name="ChainLeft"
-                                                      Data="M 5.5,4.2 L 3.8,4.2 C 2.3,4.2 1.2,5.4 1.2,7 C 1.2,8.6 2.3,9.8 3.8,9.8 L 5.5,9.8"
-                                                      Stroke="#64748B"
-                                                      StrokeThickness="1.4"
-                                                      StrokeStartLineCap="Round"
-                                                      StrokeEndLineCap="Round" />
-                                                <!-- Right link -->
-                                                <Path x:Name="ChainRight"
-                                                      Data="M 8.5,4.2 L 10.2,4.2 C 11.7,4.2 12.8,5.4 12.8,7 C 12.8,8.6 11.7,9.8 10.2,9.8 L 8.5,9.8"
-                                                      Stroke="#64748B"
-                                                      StrokeThickness="1.4"
-                                                      StrokeStartLineCap="Round"
-                                                      StrokeEndLineCap="Round" />
-                                                <!-- Center bridge (shown when linked) -->
-                                                <Path x:Name="ChainBridge"
-                                                      Data="M 4.6,7 L 9.4,7"
-                                                      Stroke="#38BDF8"
-                                                      StrokeThickness="1.4"
-                                                      StrokeStartLineCap="Round"
-                                                      StrokeEndLineCap="Round"
-                                                      Visibility="Collapsed" />
-                                            </Canvas>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsChecked" Value="True">
-                                                <Setter TargetName="ChainBd" Property="Background" Value="#1E3A5F" />
-                                                <Setter TargetName="ChainBd" Property="BorderBrush" Value="#38BDF8" />
-                                                <Setter TargetName="ChainLeft" Property="Stroke" Value="#38BDF8" />
-                                                <Setter TargetName="ChainRight" Property="Stroke" Value="#38BDF8" />
-                                                <Setter TargetName="ChainBridge" Property="Visibility" Value="Visible" />
-                                            </Trigger>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="ChainBd" Property="BorderBrush" Value="#38BDF8" />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
+          <controls:NumericSpinner Grid.Column="2"
+                                   Text="{Binding EditHoverFadeInDelayMs, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                   StepUpCommand="{Binding StepHoverFadeInDelayUpCommand}"
+                                   StepDownCommand="{Binding StepHoverFadeInDelayDownCommand}"
+                                   Suffix="ms"/>
+        </Grid>
 
-                            <!-- In Delay Spinner -->
-                            <Border Grid.Column="2"
-                                    Background="#0B0E14"
-                                    BorderBrush="#2D3748"
-                                    BorderThickness="1"
-                                    CornerRadius="4"
-                                    Height="24"
-                                    Padding="4,0,4,0">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
-                                        <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepHoverFadeInDelayUpCommand}" />
-                                        <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepHoverFadeInDelayDownCommand}" />
-                                    </StackPanel>
-                                    <TextBox Grid.Column="1"
-                                             Style="{StaticResource SpinnerInnerTextBox}"
-                                             Text="{Binding EditHoverFadeInDelayMs, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                             KeyDown="NumericTextBox_KeyDown" />
-                                    <TextBlock Grid.Column="2" Text="ms" FontFamily="Consolas" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" Margin="2,0,0,0" />
-                                </Grid>
-                            </Border>
-                        </Grid>
-
-                        <!-- Fade Duration Slider + Spinner -->
-                        <TextBlock Text="Fade Duration:" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,3" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="72" />
-                            </Grid.ColumnDefinitions>
-                            <Slider Grid.Column="0"
-                                    Style="{StaticResource OledSlider}"
-                                    Minimum="50"
-                                    Maximum="3000"
-                                    Value="{Binding EditHoverFadeDurationMs, Mode=TwoWay}" />
-                            <Border Grid.Column="2"
-                                    Background="#0B0E14"
-                                    BorderBrush="#2D3748"
-                                    BorderThickness="1"
-                                    CornerRadius="4"
-                                    Height="24"
-                                    Padding="4,0,4,0">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
-                                        <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepHoverFadeDurationUpCommand}" />
-                                        <RepeatButton Content="▼" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepHoverFadeDurationDownCommand}" />
-                                    </StackPanel>
-                                    <TextBox Grid.Column="1"
-                                             Style="{StaticResource SpinnerInnerTextBox}"
-                                             Text="{Binding EditHoverFadeDurationMs, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                             KeyDown="NumericTextBox_KeyDown" />
-                                    <TextBlock Grid.Column="2" Text="ms" FontFamily="Consolas" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" Margin="2,0,0,0" />
-                                </Grid>
-                            </Border>
-                        </Grid>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
+        <!-- Fade Duration Slider + Spinner -->
+        <TextBlock Text="Fade Duration:" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,3"/>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="8"/>
+            <ColumnDefinition Width="72"/>
+          </Grid.ColumnDefinitions>
+          <Slider Grid.Column="0"
+                  Style="{StaticResource OledSlider}"
+                  Minimum="50"
+                  Maximum="3000"
+                  Value="{Binding EditHoverFadeDurationMs, Mode=TwoWay}"/>
+          <controls:NumericSpinner Grid.Column="2"
+                                   Text="{Binding EditHoverFadeDurationMs, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                   StepUpCommand="{Binding StepHoverFadeDurationUpCommand}"
+                                   StepDownCommand="{Binding StepHoverFadeDurationDownCommand}"
+                                   Suffix="ms"/>
+        </Grid>
+      </StackPanel>
+    </StackPanel>
+  </Border>
 </UserControl>

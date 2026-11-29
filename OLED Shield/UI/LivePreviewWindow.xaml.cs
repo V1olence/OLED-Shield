@@ -20,7 +20,6 @@ public partial class LivePreviewWindow : Window {
   private Point _reorderStartPoint;
   private bool _isReorderingLayer;
   private bool _isSliderUndoBatchOpen;
-  private bool _isNameEditUndoBatchOpen;
 
   public LivePreviewWindow(SettingsViewModel viewModel) {
     ArgumentNullException.ThrowIfNull(viewModel);
@@ -195,20 +194,6 @@ public partial class LivePreviewWindow : Window {
     }
   }
 
-  private void LayerNameTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
-    if (!_isNameEditUndoBatchOpen) {
-      _isNameEditUndoBatchOpen = true;
-      _viewModel.BeginUndoBatch();
-    }
-  }
-
-  private void LayerNameTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
-    if (_isNameEditUndoBatchOpen) {
-      _isNameEditUndoBatchOpen = false;
-      _viewModel.EndUndoBatch();
-    }
-  }
-
   private static bool IsInsideSlider(DependencyObject? source) {
     DependencyObject? curr = source;
     while (curr is not null) {
@@ -219,18 +204,6 @@ public partial class LivePreviewWindow : Window {
           : LogicalTreeHelper.GetParent(curr);
     }
     return false;
-  }
-
-  private void NumericTextBox_KeyDown(object sender, KeyEventArgs e) {
-    CommitNumericTextBoxOnEnter(sender, e);
-  }
-
-  internal static void CommitNumericTextBoxOnEnter(object sender, KeyEventArgs e) {
-    if (e.Key == Key.Enter && sender is TextBox tb) {
-      tb.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
-      Keyboard.ClearFocus();
-      e.Handled = true;
-    }
   }
 
   // --- Layer Card Selection & Drag-to-Reorder ---
@@ -364,7 +337,7 @@ public partial class LivePreviewWindow : Window {
     PreviewSurface.ViewportChanged -= OnPreviewViewportChanged;
     _viewModel.PreviewInvalidated -= OnPreviewInvalidated;
     LayersItemsControl.ItemsSource = null;
-    HotkeysHelpButtonControl.ClosePopup();
+    PreviewToolbarControl.CloseHotkeysPopup();
     PreviewSurface.Dispose();
 
     // If closed via window X without clicking Save, discard unsaved Edit Mode buffers and restore baked overlay.

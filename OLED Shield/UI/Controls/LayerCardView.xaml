@@ -1,0 +1,374 @@
+<UserControl x:Class="OledShield.UI.Controls.LayerCardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OledShield.UI.Controls">
+  <Border Background="{StaticResource SurfaceInputBrush}"
+          BorderThickness="1"
+          CornerRadius="6"
+          Padding="9,8"
+          Margin="0,0,2,8">
+    <Border.Style>
+      <Style TargetType="Border">
+        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
+          </Trigger>
+          <DataTrigger Binding="{Binding IsSelected}" Value="True">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </Border.Style>
+
+    <StackPanel>
+      <!-- Layer Header: Drag Grip + Eye Toggle + Lock + Editable Name + Delete X -->
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <TextBlock Grid.Column="0"
+                   Text="⋮⋮"
+                   Foreground="{StaticResource BorderHoverBrush}"
+                   FontSize="11"
+                   FontWeight="Bold"
+                   VerticalAlignment="Center"
+                   Margin="0,0,5,0"
+                   Cursor="SizeNS"
+                   ToolTip="Drag card up/down to reorder layer priority"/>
+
+        <CheckBox Grid.Column="1"
+                  Style="{StaticResource LayerVisibilityEyeToggle}"
+                  IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                  IsEnabled="{Binding IsUnlocked}"
+                  VerticalAlignment="Center"
+                  Margin="0,0,4,0"
+                  ToolTip="Show / hide layer"/>
+
+        <Button Grid.Column="2"
+                Command="{Binding ToggleLockCommand}"
+                Cursor="Hand"
+                Margin="0,0,4,0"
+                ToolTip="Lock / unlock layer">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="LockBd"
+                      CornerRadius="4"
+                      Padding="4,2"
+                      BorderThickness="1"
+                      Background="Transparent"
+                      BorderBrush="Transparent">
+                <TextBlock x:Name="LockGlyph"
+                           Text="🔓"
+                           FontSize="11"
+                           Foreground="{StaticResource TextDimBrush}"
+                           VerticalAlignment="Center"/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="LockBd" Property="Background" Value="{StaticResource SurfaceButtonBrush}"/>
+                </Trigger>
+                <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                  <Setter TargetName="LockBd" Property="Background" Value="#252014"/>
+                  <Setter TargetName="LockBd" Property="BorderBrush" Value="#CA8A04"/>
+                  <Setter TargetName="LockGlyph" Property="Text" Value="🔒"/>
+                  <Setter TargetName="LockGlyph" Property="Foreground" Value="{StaticResource OverrideAccentBrush}"/>
+                </DataTrigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Button.Template>
+        </Button>
+
+        <TextBox Grid.Column="3"
+                 Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding IsUnlocked}"
+                 GotKeyboardFocus="LayerNameTextBox_GotKeyboardFocus"
+                 LostKeyboardFocus="LayerNameTextBox_LostKeyboardFocus"
+                 KeyDown="LayerNameTextBox_KeyDown">
+          <TextBox.Style>
+            <Style TargetType="TextBox" BasedOn="{StaticResource LayerNameTextBox}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                  <Setter Property="Foreground" Value="{StaticResource TextDimBrush}"/>
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBox.Style>
+        </TextBox>
+
+        <Button Grid.Column="4"
+                Content="✕"
+                Command="{Binding DeleteLayerCommand}"
+                Style="{StaticResource DeleteLayerButton}"
+                Margin="4,0,0,0"
+                ToolTip="Delete layer"/>
+      </Grid>
+
+      <!-- Expanded Layer Settings -->
+      <StackPanel Visibility="{Binding IsSettingsExpanded, Converter={StaticResource BoolToVis}}"
+                  Margin="0,8,0,0">
+        <!-- X / Y Row -->
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="8"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+
+          <TextBlock Grid.Column="0" Text="X:" Style="{StaticResource SubLabel}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+          <controls:NumericSpinner Grid.Column="1"
+                                   Text="{Binding OffsetX, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                   StepUpCommand="{Binding StepOffsetXUpCommand}"
+                                   StepDownCommand="{Binding StepOffsetXDownCommand}"
+                                   Suffix="px"
+                                   SpinnerBackground="{StaticResource SurfaceCardBrush}"
+                                   SpinnerHeight="23"
+                                   IsEnabled="{Binding IsUnlocked}"/>
+
+          <TextBlock Grid.Column="3" Text="Y:" Style="{StaticResource SubLabel}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+          <controls:NumericSpinner Grid.Column="4"
+                                   Text="{Binding OffsetY, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                   StepUpCommand="{Binding StepOffsetYUpCommand}"
+                                   StepDownCommand="{Binding StepOffsetYDownCommand}"
+                                   Suffix="px"
+                                   SpinnerBackground="{StaticResource SurfaceCardBrush}"
+                                   SpinnerHeight="23"
+                                   IsEnabled="{Binding IsUnlocked}"/>
+        </Grid>
+
+        <Border Height="1" Background="{StaticResource BorderSubtleBrush}" Margin="0,8"/>
+
+        <!-- Per-Layer Dimming -->
+        <Grid Margin="0,0,0,3">
+          <TextBlock Text="Dimming:" Style="{StaticResource SubLabel}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+          <Button Content="{Binding DimmingModeBadgeText}"
+                  Command="{Binding ToggleDimmingModeCommand}"
+                  HorizontalAlignment="Right"
+                  ToolTip="Click to switch between Global and Layer Override">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource ModeBadgeButtonBase}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
+                    <Setter Property="Background" Value="#252014"/>
+                    <Setter Property="BorderBrush" Value="#CA8A04"/>
+                    <Setter Property="Foreground" Value="{StaticResource OverrideAccentBrush}"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+        </Grid>
+        <Grid Margin="0,0,0,7">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="8"/>
+            <ColumnDefinition Width="65"/>
+          </Grid.ColumnDefinitions>
+          <Slider Grid.Column="0"
+                  Minimum="0"
+                  Maximum="100"
+                  IsEnabled="{Binding IsUnlocked}"
+                  Value="{Binding DisplayDimmingPercent, Mode=TwoWay}">
+            <Slider.Style>
+              <Style TargetType="Slider" BasedOn="{StaticResource OledSlider}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
+                    <Setter Property="Template" Value="{StaticResource OledSliderAmberTemplate}"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Slider.Style>
+          </Slider>
+          <controls:NumericSpinner Grid.Column="2"
+                                   Text="{Binding DisplayDimmingPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                   StepUpCommand="{Binding StepDimmingUpCommand}"
+                                   StepDownCommand="{Binding StepDimmingDownCommand}"
+                                   Suffix="%"
+                                   IsAccentText="True"
+                                   IsOverrideActive="{Binding OverrideDimming}"
+                                   SpinnerBackground="{StaticResource SurfaceCardBrush}"
+                                   SpinnerHeight="22"
+                                   IsEnabled="{Binding IsUnlocked}"/>
+        </Grid>
+
+        <!-- Per-Layer Edge Softness -->
+        <Grid Margin="0,0,0,3">
+          <TextBlock Text="Edge Softness:" Style="{StaticResource SubLabel}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+          <Button Content="{Binding FeatherSizeModeBadgeText}"
+                  Command="{Binding ToggleFeatherSizeModeCommand}"
+                  HorizontalAlignment="Right"
+                  ToolTip="Click to switch between Global and Layer Override">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource ModeBadgeButtonBase}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding OverrideFeatherSize}" Value="True">
+                    <Setter Property="Background" Value="#252014"/>
+                    <Setter Property="BorderBrush" Value="#CA8A04"/>
+                    <Setter Property="Foreground" Value="{StaticResource OverrideAccentBrush}"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+        </Grid>
+        <Grid Margin="0,0,0,7">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="8"/>
+            <ColumnDefinition Width="65"/>
+          </Grid.ColumnDefinitions>
+          <Slider Grid.Column="0"
+                  Minimum="0"
+                  Maximum="200"
+                  IsEnabled="{Binding IsUnlocked}"
+                  Value="{Binding DisplayFeatherSizePx, Mode=TwoWay}">
+            <Slider.Style>
+              <Style TargetType="Slider" BasedOn="{StaticResource OledSlider}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding OverrideFeatherSize}" Value="True">
+                    <Setter Property="Template" Value="{StaticResource OledSliderAmberTemplate}"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Slider.Style>
+          </Slider>
+          <controls:NumericSpinner Grid.Column="2"
+                                   Text="{Binding DisplayFeatherSizePx, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                   StepUpCommand="{Binding StepFeatherSizeUpCommand}"
+                                   StepDownCommand="{Binding StepFeatherSizeDownCommand}"
+                                   Suffix="px"
+                                   IsOverrideActive="{Binding OverrideFeatherSize}"
+                                   SpinnerBackground="{StaticResource SurfaceCardBrush}"
+                                   SpinnerHeight="22"
+                                   IsEnabled="{Binding IsUnlocked}"/>
+        </Grid>
+
+        <!-- Per-Layer Edge Falloff -->
+        <Grid Margin="0,0,0,3">
+          <TextBlock Text="Edge Falloff:" Style="{StaticResource SubLabel}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+          <Button Content="{Binding FeatherStrengthModeBadgeText}"
+                  Command="{Binding ToggleFeatherStrengthModeCommand}"
+                  HorizontalAlignment="Right"
+                  ToolTip="Click to switch between Global and Layer Override">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource ModeBadgeButtonBase}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding OverrideFeatherStrength}" Value="True">
+                    <Setter Property="Background" Value="#252014"/>
+                    <Setter Property="BorderBrush" Value="#CA8A04"/>
+                    <Setter Property="Foreground" Value="{StaticResource OverrideAccentBrush}"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+        </Grid>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="8"/>
+            <ColumnDefinition Width="65"/>
+          </Grid.ColumnDefinitions>
+          <Slider Grid.Column="0"
+                  Minimum="0"
+                  Maximum="100"
+                  IsEnabled="{Binding IsUnlocked}"
+                  Value="{Binding DisplayFeatherStrengthPercent, Mode=TwoWay}">
+            <Slider.Style>
+              <Style TargetType="Slider" BasedOn="{StaticResource OledSlider}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding OverrideFeatherStrength}" Value="True">
+                    <Setter Property="Template" Value="{StaticResource OledSliderAmberTemplate}"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Slider.Style>
+          </Slider>
+          <controls:NumericSpinner Grid.Column="2"
+                                   Text="{Binding DisplayFeatherStrengthPercent, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                   StepUpCommand="{Binding StepFeatherStrengthUpCommand}"
+                                   StepDownCommand="{Binding StepFeatherStrengthDownCommand}"
+                                   Suffix="%"
+                                   IsOverrideActive="{Binding OverrideFeatherStrength}"
+                                   SpinnerBackground="{StaticResource SurfaceCardBrush}"
+                                   SpinnerHeight="22"
+                                   IsEnabled="{Binding IsUnlocked}"/>
+        </Grid>
+
+        <!-- Per-Layer Ignore Hover Toggle (visible in Independent Layers Mode) -->
+        <CheckBox Content="Ignore hover fade"
+                  Style="{StaticResource OledCheckBox}"
+                  IsChecked="{Binding IgnoreHover, Mode=TwoWay}"
+                  IsEnabled="{Binding IsUnlocked}"
+                  Visibility="{Binding DataContext.EditUseIndependentLayers, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
+                  FontSize="11.5"
+                  Foreground="{StaticResource TextSecondaryBrush}"
+                  Margin="0,8,0,0"
+                  ToolTip="Keep this layer dimmed even when the cursor hovers over it"/>
+
+        <!-- Expanded Footer: ▲ Close Settings -->
+        <Border BorderBrush="#1A212C" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,5,0,0">
+          <Grid>
+            <Button Content="▲ Close Settings"
+                    Command="{Binding ToggleSettingsExpandedCommand}"
+                    Style="{StaticResource CollapseToggleButton}"
+                    HorizontalAlignment="Left"/>
+            <TextBlock Text="{Binding ImageDimensionsDisplay}"
+                       FontFamily="Consolas"
+                       FontSize="11"
+                       Foreground="{StaticResource TextDimBrush}"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Center"/>
+          </Grid>
+        </Border>
+      </StackPanel>
+
+      <!-- Collapsed Footer: ▼ Open Settings -->
+      <Border Visibility="{Binding IsSettingsCollapsed, Converter={StaticResource BoolToVis}}"
+              BorderBrush="#1A212C"
+              BorderThickness="0,1,0,0"
+              Margin="0,7,0,0"
+              Padding="0,5,0,0">
+        <Grid>
+          <Button Content="▼ Open Settings"
+                  Command="{Binding ToggleSettingsExpandedCommand}"
+                  Style="{StaticResource CollapseToggleButton}"
+                  HorizontalAlignment="Left"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <TextBlock Text="{Binding CoordinatesDisplay}"
+                       FontFamily="Consolas"
+                       FontSize="11"
+                       Foreground="{StaticResource TextDimBrush}"
+                       VerticalAlignment="Center"
+                       Margin="0,0,6,0"/>
+            <Border Background="{StaticResource SurfaceBadgeBrush}"
+                    BorderBrush="{StaticResource BorderBadgeBrush}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Padding="5,1">
+              <TextBlock Text="{Binding DimmingShortValueText}" FontFamily="Consolas" FontSize="11">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding OverrideDimming}" Value="True">
+                        <Setter Property="Foreground" Value="{StaticResource OverrideAccentBrush}"/>
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </Border>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </StackPanel>
+  </Border>
+</UserControl>
