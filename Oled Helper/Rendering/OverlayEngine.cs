@@ -156,7 +156,9 @@ public sealed class OverlayEngine : IDisposable
 
             if (!IsOverlayEnabled)
             {
-                return $"{profileBadge} Overlay Paused (Baked Texture Retained)";
+                return _renderer.IsInitialized
+                    ? $"{profileBadge} Overlay Paused (Baked Texture Retained)"
+                    : $"{profileBadge} Overlay Paused (GPU Standby)";
             }
 
             if (!HasActiveOverlay)
@@ -183,12 +185,31 @@ public sealed class OverlayEngine : IDisposable
         MonitorDescriptor monitor = _monitorService.ResolveTargetMonitor(Config.TargetMonitorDeviceName);
         _lastBoundMonitor = monitor;
         _overlayWindow.MoveToMonitor(monitor);
-        _renderer.Initialize(_overlayWindow.Handle, monitor.Width, monitor.Height);
 
         ApplyGlobalToggleHotkey(Config.ToggleOverlayHotkey);
-        LoadOrBakeSavedProfile(ActiveProfile);
+
+        // Lazy-initialize Direct3D 11 / Direct2D / DirectComposition only when the overlay starts enabled
+        // so paused startup avoids allocating ~54 MB VRAM + WDDM driver RAM until first activation or Bake.
+        if (Config.IsOverlayEnabled)
+        {
+            LoadOrBakeSavedProfile(ActiveProfile);
+        }
+
         SyncPresentation();
         SyncEnvironmentMonitorsRunningState();
+    }
+
+    private void EnsureRendererInitialized()
+    {
+        if (_renderer.IsInitialized)
+        {
+            return;
+        }
+
+        MonitorDescriptor monitor = _lastBoundMonitor ?? _monitorService.ResolveTargetMonitor(Config.TargetMonitorDeviceName);
+        _lastBoundMonitor = monitor;
+        _overlayWindow.MoveToMonitor(monitor);
+        _renderer.Initialize(_overlayWindow.Handle, monitor.Width, monitor.Height);
     }
 
     public void SaveConfigState()
@@ -215,6 +236,13 @@ public sealed class OverlayEngine : IDisposable
 
         Config.IsOverlayEnabled = enabled;
         _profileRepository.SaveAppConfig();
+
+        if (enabled && !_isEditMode && !HasActiveOverlay && CountEnabledLayers(ActiveProfile.Layers) > 0)
+        {
+            EnsureRendererInitialized();
+            LoadOrBakeSavedProfile(ActiveProfile);
+        }
+
         SyncPresentation();
         SyncEnvironmentMonitorsRunningState();
         RaiseStateChanged();
@@ -254,7 +282,7 @@ public sealed class OverlayEngine : IDisposable
         if (settingChanged || physicalDimensionsChanged || monitorLocationOrIdentityChanged)
         {
             RebindTargetMonitor(resolvedNewMonitor);
-            if (!_isEditMode && (physicalDimensionsChanged || !HasActiveOverlay))
+            if (!_isEditMode && (_renderer.IsInitialized || Config.IsOverlayEnabled) && (physicalDimensionsChanged || !HasActiveOverlay))
             {
                 LoadOrBakeSavedProfile(ActiveProfile);
             }
@@ -348,8 +376,11 @@ public sealed class OverlayEngine : IDisposable
 
         _workingEditProfile = null;
         _isEditMode = false;
-        _renderer.UnloadEditWorkspace();
-        _renderer.TrimGpuResources();
+        if (_renderer.IsInitialized)
+        {
+            _renderer.UnloadEditWorkspace();
+            _renderer.TrimGpuResources();
+        }
 
         SyncPresentation();
         RaiseStateChanged();
@@ -465,8 +496,12 @@ public sealed class OverlayEngine : IDisposable
         {
             _hoverController.Clear();
             _environmentMonitor?.UpdateCursorTrackingRegion(monitor, PixelRect.Empty, 0, 0, 250);
-            _renderer.ClearIndependentLayers();
-            _renderer.ClearBakedOverlay();
+            if (_renderer.IsInitialized)
+            {
+                _renderer.ClearIndependentLayers();
+                _renderer.ClearBakedOverlay();
+                _renderer.TrimGpuResources();
+            }
             TryDeleteFileBestEffort(bakedPngPath);
             if (profile.BakedWidth != 0 || profile.BakedHeight != 0)
             {
@@ -478,10 +513,11 @@ public sealed class OverlayEngine : IDisposable
                 profile.BakedRegionHeight = 0;
                 _profileRepository.SaveProfile(profile);
             }
-            _renderer.TrimGpuResources();
             _lastBakeWarning = null;
             return true;
         }
+
+        EnsureRendererInitialized();
 
         if (profile.UseIndependentLayers)
         {
@@ -519,6 +555,8 @@ public sealed class OverlayEngine : IDisposable
 
     private bool LoadIndependentProfileInternal(DimmingProfile profile)
     {
+        EnsureRendererInitialized();
+
         MonitorDescriptor monitor = ActiveMonitor;
         string bakedPngPath = _profileRepository.GetBakedOverlayPath(profile.Name);
 
@@ -594,6 +632,8 @@ public sealed class OverlayEngine : IDisposable
 
     private bool BakeSavedProfileInternal(DimmingProfile profile)
     {
+        EnsureRendererInitialized();
+
         _hoverController.Clear();
         _renderer.ClearIndependentLayers();
 
@@ -628,11 +668,15 @@ public sealed class OverlayEngine : IDisposable
     {
         if (CountEnabledLayers(workingProfile.Layers) == 0)
         {
-            _renderer.SetVisible(false);
+            if (_renderer.IsInitialized)
+            {
+                _renderer.SetVisible(false);
+            }
             _overlayWindow.Hide();
             return;
         }
 
+        EnsureRendererInitialized();
         _overlayWindow.ShowNoActivate();
         _renderer.SetVisible(true);
         IReadOnlyList<string> warnings = _renderer.RenderUnbakedEditPreview(
@@ -647,10 +691,13 @@ public sealed class OverlayEngine : IDisposable
     {
         _lastBoundMonitor = monitor;
         _overlayWindow.MoveToMonitor(monitor);
-        _renderer.Resize(monitor.Width, monitor.Height);
-        if (_renderer.HasIndependentLayers)
+        if (_renderer.IsInitialized)
         {
-            _hoverController.UpdateMonitorOffset(monitor);
+            _renderer.Resize(monitor.Width, monitor.Height);
+            if (_renderer.HasIndependentLayers)
+            {
+                _hoverController.UpdateMonitorOffset(monitor);
+            }
         }
     }
 
@@ -659,7 +706,10 @@ public sealed class OverlayEngine : IDisposable
         if (!Config.IsOverlayEnabled)
         {
             _hoverController.Stop(resetOpacitiesToVisible: true);
-            _renderer.SetVisible(false);
+            if (_renderer.IsInitialized)
+            {
+                _renderer.SetVisible(false);
+            }
             _overlayWindow.Hide();
             return;
         }
@@ -668,6 +718,13 @@ public sealed class OverlayEngine : IDisposable
         {
             _hoverController.Stop(resetOpacitiesToVisible: false);
             RenderUnbakedWorkspaceCore(_workingEditProfile);
+            return;
+        }
+
+        if (!_renderer.IsInitialized)
+        {
+            _hoverController.Stop(resetOpacitiesToVisible: false);
+            _overlayWindow.Hide();
             return;
         }
 
@@ -714,7 +771,7 @@ public sealed class OverlayEngine : IDisposable
         RebindTargetMonitor(resolved);
 
         // Reuse existing D3D11/D2D/DComp devices and only re-bake if the target monitor's physical resolution changed!
-        if (!_isEditMode && (resolutionChanged || (!HasActiveOverlay && CountEnabledLayers(ActiveProfile.Layers) > 0)))
+        if (!_isEditMode && (_renderer.IsInitialized || Config.IsOverlayEnabled) && (resolutionChanged || (!HasActiveOverlay && CountEnabledLayers(ActiveProfile.Layers) > 0)))
         {
             LoadOrBakeSavedProfile(ActiveProfile);
         }
@@ -795,11 +852,17 @@ public sealed class OverlayEngine : IDisposable
         {
             _workingEditProfile = null;
             _isEditMode = false;
-            _renderer.UnloadEditWorkspace();
+            if (_renderer.IsInitialized)
+            {
+                _renderer.UnloadEditWorkspace();
+            }
         }
 
         // NEVER change TargetMonitorDeviceName or any Application Settings when switching profiles!
-        LoadOrBakeSavedProfile(profile);
+        if (_renderer.IsInitialized || Config.IsOverlayEnabled)
+        {
+            LoadOrBakeSavedProfile(profile);
+        }
         SyncPresentation();
         RaiseStateChanged();
     }

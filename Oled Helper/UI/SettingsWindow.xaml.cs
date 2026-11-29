@@ -46,10 +46,8 @@ public partial class SettingsWindow : Window
         {
             _livePreviewWindow = null;
             _viewModel.IsLivePreviewOpen = false;
-            if (_viewModel.IsOverlayEnabled)
-            {
-                Infrastructure.MemoryOptimizer.CompactAndTrimForActiveBackgroundRuntime(trimWorkingSet: false);
-            }
+            // Defer compaction & working-set trim until Close() unwinds and WPF MediaContext frees native window buffers.
+            Infrastructure.MemoryOptimizer.ScheduleDeferredCompactAndTrim(Dispatcher, trimWorkingSet: true, delayMs: 220);
         };
 
         _viewModel.IsLivePreviewOpen = true;

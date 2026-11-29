@@ -119,27 +119,49 @@ public sealed class TrayIconManager : IDisposable
 
     private static ImageSource CreateVectorTrayIcon(bool isActive)
     {
-        Color rimColor = isActive ? Color.FromRgb(56, 189, 248) : Color.FromRgb(100, 116, 139);
-        Color dotColor = isActive ? Color.FromRgb(16, 185, 129) : Color.FromRgb(245, 158, 11);
+        Color accentStart = isActive ? Color.FromRgb(125, 211, 252) : Color.FromRgb(148, 163, 184);
+        Color accentEnd = isActive ? Color.FromRgb(2, 132, 199) : Color.FromRgb(100, 116, 139);
+        var accentBrush = new LinearGradientBrush(accentStart, accentEnd, new Point(0, 0), new Point(1, 1));
+        var monitorPen = new Pen(accentBrush, 2.4);
 
-        var rimBrush = new SolidColorBrush(rimColor);
-        var screenBrush = new SolidColorBrush(Color.FromRgb(12, 15, 22));
-        var dotBrush = new SolidColorBrush(dotColor);
-        var haloPen = new Pen(new SolidColorBrush(Color.FromRgb(12, 15, 22)), 2.0);
+        Color glowColor = isActive ? Color.FromRgb(8, 46, 66) : Color.FromRgb(22, 27, 36);
+        var screenFill = new LinearGradientBrush(
+            Color.FromRgb(5, 7, 11),
+            glowColor,
+            new Point(0, 0),
+            new Point(0, 1));
 
-        rimBrush.Freeze();
-        screenBrush.Freeze();
+        var veilBrush = new SolidColorBrush(Color.FromArgb(166, 0, 0, 0));
+        var haloBrush = new SolidColorBrush(Color.FromRgb(11, 13, 18));
+        var dotBrush = new SolidColorBrush(isActive ? Color.FromRgb(16, 185, 129) : Color.FromRgb(245, 158, 11));
+        var dotHighlightBrush = new SolidColorBrush(
+            isActive ? Color.FromArgb(166, 52, 211, 153) : Color.FromArgb(166, 251, 191, 36));
+
+        accentBrush.Freeze();
+        monitorPen.Freeze();
+        screenFill.Freeze();
+        veilBrush.Freeze();
+        haloBrush.Freeze();
         dotBrush.Freeze();
-        haloPen.Freeze();
+        dotHighlightBrush.Freeze();
+
+        var displayRect = new RectangleGeometry(new Rect(2.5, 4.5, 27, 19), 4.0, 4.0);
+        var veilGeometry = Geometry.Parse("M 3.7,17.5 L 28.3,11.5 L 28.3,20.8 Q 28.3,22.3 26.8,22.3 L 5.2,22.3 Q 3.7,22.3 3.7,20.8 Z");
+        displayRect.Freeze();
+        veilGeometry.Freeze();
 
         var group = new DrawingGroup();
-        // Monitor outer bezel + stand
-        group.Children.Add(new GeometryDrawing(rimBrush, null, new RectangleGeometry(new Rect(2, 4, 28, 20), 3, 3)));
-        group.Children.Add(new GeometryDrawing(screenBrush, null, new RectangleGeometry(new Rect(4.2, 6.2, 23.6, 15.6), 1.5, 1.5)));
-        group.Children.Add(new GeometryDrawing(rimBrush, null, new RectangleGeometry(new Rect(13.5, 24, 5, 3.5))));
-        group.Children.Add(new GeometryDrawing(rimBrush, null, new RectangleGeometry(new Rect(9, 27.5, 14, 2), 1, 1)));
-        // Status indicator badge
-        group.Children.Add(new GeometryDrawing(dotBrush, haloPen, new EllipseGeometry(new Point(24.5, 22.5), 5.5, 5.5)));
+        // Pure black OLED screen with subtle bottom glow + diagonal dimming veil
+        group.Children.Add(new GeometryDrawing(screenFill, null, displayRect));
+        group.Children.Add(new GeometryDrawing(veilBrush, null, veilGeometry));
+        // Crisp neon OLED outline on top
+        group.Children.Add(new GeometryDrawing(null, monitorPen, displayRect));
+        // Minimalist floating stand bar
+        group.Children.Add(new GeometryDrawing(accentBrush, null, new RectangleGeometry(new Rect(10, 26.2, 12, 2.4), 1.2, 1.2)));
+        // Dynamic status indicator badge (green = active, yellow/amber = paused)
+        group.Children.Add(new GeometryDrawing(haloBrush, null, new EllipseGeometry(new Point(24.5, 24.5), 6.4, 6.4)));
+        group.Children.Add(new GeometryDrawing(dotBrush, null, new EllipseGeometry(new Point(24.5, 24.5), 4.6, 4.6)));
+        group.Children.Add(new GeometryDrawing(dotHighlightBrush, null, new EllipseGeometry(new Point(23.4, 23.4), 1.4, 1.4)));
 
         var image = new DrawingImage(group);
         image.Freeze();

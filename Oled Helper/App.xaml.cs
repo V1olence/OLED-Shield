@@ -66,10 +66,11 @@ public partial class App : Application
         if (!_profileRepository.CurrentConfig.StartMinimizedToTray || forceSettings)
         {
             OpenSettingsWindow();
+            MemoryOptimizer.ScheduleDeferredCompactAndTrim(Dispatcher, trimWorkingSet: true, delayMs: 350);
         }
-        else if (_overlayEngine.IsOverlayEnabled)
+        else
         {
-            MemoryOptimizer.CompactAndTrimForActiveBackgroundRuntime(trimWorkingSet: true);
+            MemoryOptimizer.ScheduleDeferredCompactAndTrim(Dispatcher, trimWorkingSet: true, delayMs: 250);
         }
     }
 
@@ -106,10 +107,10 @@ public partial class App : Application
                 return;
             }
 
-            if (!_isShuttingDown && _overlayEngine.IsOverlayEnabled)
+            if (!_isShuttingDown)
             {
-                // Minimized to tray with Overlay Active -> aggressively compact LOH and trim cold OS working set pages.
-                MemoryOptimizer.CompactAndTrimForActiveBackgroundRuntime(trimWorkingSet: true);
+                // Minimized to tray -> defer compaction & working-set trim until SettingsWindow has fully unwound off the WPF stack.
+                MemoryOptimizer.ScheduleDeferredCompactAndTrim(Dispatcher, trimWorkingSet: true, delayMs: 220);
             }
         };
         _settingsWindow.Show();

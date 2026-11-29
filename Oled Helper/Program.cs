@@ -883,7 +883,36 @@ public static class Program
                 throw new InvalidOperationException(
                     $"VRAM leak detected across 20 Edit->Scrub->Bake->Switch cycles: grew by {vramGrowthBytes / (1024.0 * 1024.0):F2} MB.");
             }
-            Console.WriteLine($"[PASS] 20-Cycle 4K Gaming HUD Stress, 3D Cursor-Lock & Anti-Cheat Cache: VRAM baseline={vramAfterWarmupCycle / (1024.0 * 1024.0):F2} MB, after 20 cycles={vramAfter20Cycles / (1024.0 * 1024.0):F2} MB (delta={vramGrowthBytes / 1024.0:+0.0;-0.0;0.0} KB).");
+            // Verify lazy D3D11/D2D/DComp standby when starting with IsOverlayEnabled = false (0 GPU init until enabled)
+            string lazyRoot = Path.Combine(tempRoot, "_lazy_gpu_test");
+            Directory.CreateDirectory(lazyRoot);
+            var lazyStore = new JsonConfigStore(lazyRoot);
+            AppConfig lazyCfg = lazyStore.Load();
+            lazyCfg.IsOverlayEnabled = false;
+            lazyCfg.ToggleOverlayHotkey = HotkeyBinding.Empty;
+            lazyStore.Save(lazyCfg);
+            var lazyRepo = new FolderProfileRepository(lazyStore, lazyCfg);
+            DimmingProfile lazyProf = lazyRepo.GetActive();
+            lazyProf.Layers.Add(new MaskRegionLayer { Name = "LazyHud", PngFilePath = lazyRepo.ImportMaskIntoProfile("Default", hudMinimap4K), OffsetX = 100, OffsetY = 100, ReferenceMonitorWidth = 3840, ReferenceMonitorHeight = 2160 });
+            lazyRepo.SaveProfile(lazyProf);
+            using (var lazyWin = new Win32OverlayWindow(primary))
+            using (var lazyRenderer = new DCompOverlayRenderer())
+            using (var lazyHotkey = new GlobalHotkeyService())
+            using (var lazyEngine = new OverlayEngine(Dispatcher.CurrentDispatcher, realMonitorService, maskSource, lazyRepo, lazyWin, lazyRenderer, lazyHotkey))
+            {
+                lazyEngine.Initialize();
+                if (lazyRenderer.IsInitialized)
+                {
+                    throw new InvalidOperationException("Renderer initialized eagerly while IsOverlayEnabled == false.");
+                }
+                lazyEngine.SetOverlayEnabled(true);
+                if (!lazyRenderer.IsInitialized || !lazyRenderer.HasBakedTexture)
+                {
+                    throw new InvalidOperationException("Renderer failed to lazy-initialize and bake upon SetOverlayEnabled(true).");
+                }
+            }
+
+            Console.WriteLine($"[PASS] 20-Cycle 4K Gaming HUD Stress, Lazy GPU Standby, 3D Cursor-Lock & Anti-Cheat Cache: VRAM baseline={vramAfterWarmupCycle / (1024.0 * 1024.0):F2} MB, after 20 cycles={vramAfter20Cycles / (1024.0 * 1024.0):F2} MB (delta={vramGrowthBytes / 1024.0:+0.0;-0.0;0.0} KB).");
 
             settingsWin.Close();
             Console.WriteLine($"[PASS] Full Multi-Profile & Two-State Pipeline Verified (scRGB Active = {engine.IsHdrColorSpaceActive}).");
