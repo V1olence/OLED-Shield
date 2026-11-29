@@ -648,8 +648,8 @@
 
                     <Border Height="1" Background="#232B38" Margin="0,8" />
 
-                    <!-- Global Gradient Size -->
-                    <TextBlock Text="Gradient Size:" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
+                    <!-- Global Edge Softness -->
+                    <TextBlock Text="Edge Softness:" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -695,8 +695,8 @@
 
                     <Border Height="1" Background="#232B38" Margin="0,8" />
 
-                    <!-- Global Gradient Strength -->
-                    <TextBlock Text="Gradient Strength:" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
+                    <!-- Global Edge Falloff -->
+                    <TextBlock Text="Edge Falloff:" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -1095,7 +1095,7 @@
                                                 <StackPanel Visibility="{Binding IsSettingsExpanded, Converter={StaticResource BoolToVis}}"
                                                             Margin="0,8,0,0">
 
-                                                    <!-- X(px) / Y(px) Row -->
+                                                    <!-- X / Y Row -->
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto" />
@@ -1106,7 +1106,7 @@
                                                         </Grid.ColumnDefinitions>
 
                                                         <TextBlock Grid.Column="0"
-                                                                   Text="X(px):"
+                                                                   Text="X:"
                                                                    FontSize="11.5"
                                                                    Foreground="#94A3B8"
                                                                    VerticalAlignment="Center"
@@ -1123,6 +1123,7 @@
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="Auto" />
                                                                     <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
                                                                 </Grid.ColumnDefinitions>
                                                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
                                                                     <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepOffsetXUpCommand}" />
@@ -1132,11 +1133,18 @@
                                                                          Style="{StaticResource SpinnerInnerTextBox}"
                                                                          Text="{Binding OffsetX, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                                                          KeyDown="NumericTextBox_KeyDown" />
+                                                                <TextBlock Grid.Column="2"
+                                                                           Text="px"
+                                                                           FontFamily="Consolas"
+                                                                           FontSize="11"
+                                                                           Foreground="#94A3B8"
+                                                                           VerticalAlignment="Center"
+                                                                           Margin="2,0,0,0" />
                                                             </Grid>
                                                         </Border>
 
                                                         <TextBlock Grid.Column="3"
-                                                                   Text="Y(px):"
+                                                                   Text="Y:"
                                                                    FontSize="11.5"
                                                                    Foreground="#94A3B8"
                                                                    VerticalAlignment="Center"
@@ -1153,6 +1161,7 @@
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="Auto" />
                                                                     <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
                                                                 </Grid.ColumnDefinitions>
                                                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,2,0">
                                                                     <RepeatButton Content="▲" Style="{StaticResource SpinnerArrowButton}" Command="{Binding StepOffsetYUpCommand}" />
@@ -1162,6 +1171,13 @@
                                                                          Style="{StaticResource SpinnerInnerTextBox}"
                                                                          Text="{Binding OffsetY, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                                                          KeyDown="NumericTextBox_KeyDown" />
+                                                                <TextBlock Grid.Column="2"
+                                                                           Text="px"
+                                                                           FontFamily="Consolas"
+                                                                           FontSize="11"
+                                                                           Foreground="#94A3B8"
+                                                                           VerticalAlignment="Center"
+                                                                           Margin="2,0,0,0" />
                                                             </Grid>
                                                         </Border>
                                                     </Grid>
@@ -1247,9 +1263,9 @@
                                                         </Border>
                                                     </Grid>
 
-                                                    <!-- Per-Layer Gradient Size -->
+                                                    <!-- Per-Layer Edge Softness -->
                                                     <Grid Margin="0,0,0,3">
-                                                        <TextBlock Text="Gradient Size:" FontSize="11.5" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                                        <TextBlock Text="Edge Softness:" FontSize="11.5" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" />
                                                         <Button Content="{Binding FeatherSizeModeBadgeText}"
                                                                 Command="{Binding ToggleFeatherSizeModeCommand}"
                                                                 HorizontalAlignment="Right"
@@ -1324,9 +1340,9 @@
                                                         </Border>
                                                     </Grid>
 
-                                                    <!-- Per-Layer Gradient Strength -->
+                                                    <!-- Per-Layer Edge Falloff -->
                                                     <Grid Margin="0,0,0,3">
-                                                        <TextBlock Text="Gradient Strength:" FontSize="11.5" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                                        <TextBlock Text="Edge Falloff:" FontSize="11.5" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" />
                                                         <Button Content="{Binding FeatherStrengthModeBadgeText}"
                                                                 Command="{Binding ToggleFeatherStrengthModeCommand}"
                                                                 HorizontalAlignment="Right"
