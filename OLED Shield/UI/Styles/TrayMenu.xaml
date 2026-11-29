@@ -28,7 +28,6 @@
 
         <ContentPresenter Grid.Column="1"
                           ContentSource="Header"
-                          RecognizesAccessKey="True"
                           VerticalAlignment="Center"/>
 
         <TextBlock Grid.Column="2"
@@ -72,7 +71,6 @@
 
           <ContentPresenter Grid.Column="1"
                             ContentSource="Header"
-                            RecognizesAccessKey="True"
                             VerticalAlignment="Center"/>
 
           <Path x:Name="Arrow"
@@ -95,7 +93,7 @@
              VerticalOffset="-4"
              IsOpen="{Binding Path=IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
              Placement="Right"
-             PopupAnimation="Fade">
+             PopupAnimation="None">
         <Border Background="{StaticResource SurfaceCardBrush}"
                 BorderBrush="{StaticResource BorderDefaultBrush}"
                 BorderThickness="1"
@@ -129,7 +127,7 @@
     <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
     <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="HasDropShadow" Value="True"/>
+    <Setter Property="HasDropShadow" Value="False"/>
     <Setter Property="SnapsToDevicePixels" Value="True"/>
     <Setter Property="Template">
       <Setter.Value>

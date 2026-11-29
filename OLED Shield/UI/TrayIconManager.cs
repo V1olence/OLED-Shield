@@ -116,19 +116,30 @@ public sealed class TrayIconManager : IDisposable {
   }
 
   private void RebuildProfilesSubMenu(string activeName, bool isEditMode) {
+    foreach (object? existing in _profilesSubMenu.Items) {
+      if (existing is MenuItem oldItem) {
+        oldItem.Click -= OnProfileMenuItemClick;
+      }
+    }
     _profilesSubMenu.Items.Clear();
-    IReadOnlyList<string> profileNames = _engine.ProfileRepository.GetProfileNames();
 
+    IReadOnlyList<string> profileNames = _engine.ProfileRepository.GetProfileNames();
     foreach (string profileName in profileNames) {
-      string capturedName = profileName;
       var item = new MenuItem {
-        Header = capturedName,
+        Header = profileName,
+        Tag = profileName,
         IsCheckable = true,
-        IsChecked = string.Equals(capturedName, activeName, StringComparison.OrdinalIgnoreCase),
+        IsChecked = string.Equals(profileName, activeName, StringComparison.OrdinalIgnoreCase),
         IsEnabled = !isEditMode
       };
-      item.Click += (_, _) => _engine.ProfileRepository.SetActiveProfile(capturedName);
+      item.Click += OnProfileMenuItemClick;
       _profilesSubMenu.Items.Add(item);
+    }
+  }
+
+  private void OnProfileMenuItemClick(object sender, RoutedEventArgs e) {
+    if (sender is MenuItem { Tag: string profileName }) {
+      _engine.ProfileRepository.SetActiveProfile(profileName);
     }
   }
 
