@@ -58,14 +58,4 @@ public sealed class AppConfig {
   /// Folder/display name of the currently active profile under %LocalAppData%\OLED Shield\{ActiveProfileName}\.
   /// </summary>
   public string ActiveProfileName { get; set; } = "Default";
-
-  // --- Legacy v1–v3 migration-only properties (cleared to null upon migration to per-folder profiles) ---
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public string? PreviewBackgroundImagePath { get; set; }
-
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public Guid? ActiveProfileId { get; set; }
-
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public List<DimmingProfile>? Profiles { get; set; }
 }

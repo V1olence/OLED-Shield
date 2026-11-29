@@ -3,7 +3,6 @@ using OledShield.Abstractions;
 using OledShield.Infrastructure;
 using OledShield.Models;
 using OledShield.Rendering;
-using OledShield.Tests.TestHelpers;
 using Xunit;
 
 namespace OledShield.Tests;
@@ -36,48 +35,6 @@ public sealed class ProfileAndConfigTests {
 
       Assert.True(alphaInfo.HasAlphaChannel);
       Assert.False(lumInfo.HasAlphaChannel);
-    } finally {
-      try { Directory.Delete(dir, recursive: true); } catch { /* Best effort */ }
-    }
-  }
-
-  [Fact]
-  public void FolderProfileRepository_MigratesLegacyV3Config() {
-    string dir = Path.Combine(Path.GetTempPath(), $"OledShield_MigrationTest_{Guid.NewGuid():N}");
-    Directory.CreateDirectory(dir);
-    try {
-      string taskbarPng = Path.Combine(dir, "taskbar_alpha.png");
-      string customBgPng = Path.Combine(dir, "hud_screenshot_bg.png");
-      SampleMaskGenerator.GenerateSolidBarMaskPng(taskbarPng, 640, 48, alpha: 0.90);
-      SampleMaskGenerator.GenerateGrayscaleLuminanceSamplePng(customBgPng, 640, 360);
-
-      string legacyRoot = Path.Combine(dir, "legacy");
-      Directory.CreateDirectory(legacyRoot);
-
-      var legacyStore = new JsonConfigStore(legacyRoot);
-      var legacyCfg = new AppConfig {
-        SchemaVersion = 3,
-        PreviewBackgroundImagePath = customBgPng,
-        Profiles = [
-          new DimmingProfile {
-            Id = Guid.NewGuid(),
-            Name = "Default Profile",
-            TargetMonitorDeviceName = @"\\.\DISPLAY_QHD",
-            GlobalDimmingStrength = 0.72,
-            Layers = [new MaskRegionLayer { Name = "LegacyBar", PngFilePath = taskbarPng }]
-          }
-        ]
-      };
-      legacyCfg.ActiveProfileId = legacyCfg.Profiles[0].Id;
-      legacyStore.Save(legacyCfg);
-
-      var migratedRepo = new FolderProfileRepository(legacyStore);
-
-      Assert.Equal(@"\\.\DISPLAY_QHD", migratedRepo.CurrentConfig.TargetMonitorDeviceName);
-      Assert.Null(migratedRepo.CurrentConfig.Profiles);
-      Assert.True(File.Exists(migratedRepo.GetProfileConfigPath("Default")));
-      Assert.True(File.Exists(Path.Combine(migratedRepo.GetMasksDirectory("Default"), "taskbar_alpha.png")));
-      Assert.Equal(customBgPng, migratedRepo.GetActive().PreviewBackgroundImagePath);
     } finally {
       try { Directory.Delete(dir, recursive: true); } catch { /* Best effort */ }
     }
