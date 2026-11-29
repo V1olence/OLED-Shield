@@ -43,6 +43,11 @@ public sealed class AppConfig
     public bool DeleteUnusedMaskFilesOnLayerRemove { get; set; } = true;
 
     /// <summary>
+    /// When true (default), prevents moving or dragging masks outside the preview monitor bounds [0..width, 0..height].
+    /// </summary>
+    public bool ConstrainMasksToPreviewBounds { get; set; } = true;
+
+    /// <summary>
     /// Win32 monitor device name (e.g., "\\.\DISPLAY1"). Empty string targets the current primary monitor.
     /// Stored strictly in Application Settings so switching profiles never alters the target monitor.
     /// </summary>

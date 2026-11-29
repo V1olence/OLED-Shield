@@ -400,6 +400,20 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool ConstrainMasksToPreviewBounds
+    {
+        get => _engine.Config.ConstrainMasksToPreviewBounds;
+        set
+        {
+            if (_engine.Config.ConstrainMasksToPreviewBounds != value)
+            {
+                _engine.Config.ConstrainMasksToPreviewBounds = value;
+                _engine.SaveConfigState();
+                OnPropertyChanged();
+            }
+        }
+    }
+
     public bool IsSettingsPopupOpen
     {
         get => _isSettingsPopupOpen;
@@ -1413,7 +1427,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
                     () => editProfile.GlobalFeatherStrength,
                     GetActiveMonitorDimensions,
                     NotifyWorkspaceModified,
-                    RemoveLayer);
+                    RemoveLayer,
+                    () => _engine.Config.ConstrainMasksToPreviewBounds);
 
                 vm.IsSettingsExpanded = preservedExpandedStates is not null && preservedExpandedStates.TryGetValue(layer.Id, out bool isExp)
                     ? isExp
@@ -1502,6 +1517,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ExcludeOverlayFromCapture));
         OnPropertyChanged(nameof(ExpandLayerCardsOnPreviewOpen));
         OnPropertyChanged(nameof(DeleteUnusedMaskFilesOnLayerRemove));
+        OnPropertyChanged(nameof(ConstrainMasksToPreviewBounds));
         OnPropertyChanged(nameof(ShowUnbakedOnMonitor));
         OnPropertyChanged(nameof(PreviewBackgroundImagePath));
         OnPropertyChanged(nameof(HasPreviewBackground));
@@ -1581,6 +1597,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ExcludeOverlayFromCapture));
         OnPropertyChanged(nameof(ExpandLayerCardsOnPreviewOpen));
         OnPropertyChanged(nameof(DeleteUnusedMaskFilesOnLayerRemove));
+        OnPropertyChanged(nameof(ConstrainMasksToPreviewBounds));
         OnPropertyChanged(nameof(ActiveMonitorWidth));
         OnPropertyChanged(nameof(ActiveMonitorHeight));
         OnPropertyChanged(nameof(ActiveMonitorCompactLabel));

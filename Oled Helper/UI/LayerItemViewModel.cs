@@ -18,6 +18,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
     private readonly Func<(int Width, int Height)> _getActiveMonitorSize;
     private readonly Action _onModified;
     private readonly Action<LayerItemViewModel>? _onDeleteRequested;
+    private readonly Func<bool>? _isPositionConstrainedToBounds;
 
     private bool _isSelected;
     private bool _isSettingsExpanded = true;
@@ -46,7 +47,8 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         Func<double> getGlobalFeatherStrength,
         Func<(int Width, int Height)> getActiveMonitorSize,
         Action onModified,
-        Action<LayerItemViewModel>? onDeleteRequested = null)
+        Action<LayerItemViewModel>? onDeleteRequested = null,
+        Func<bool>? isPositionConstrainedToBounds = null)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
         _model.ChannelMode = MaskChannelMode.AlphaChannel;
@@ -56,6 +58,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         _getActiveMonitorSize = getActiveMonitorSize ?? throw new ArgumentNullException(nameof(getActiveMonitorSize));
         _onModified = onModified ?? throw new ArgumentNullException(nameof(onModified));
         _onDeleteRequested = onDeleteRequested;
+        _isPositionConstrainedToBounds = isPositionConstrainedToBounds;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -245,9 +248,15 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         }
         set
         {
-            if (_model.IsLocked || value == OffsetX) return;
+            if (_model.IsLocked) return;
+            (int clampedX, _) = ClampMonitorPosition(value, OffsetY);
+            if (clampedX == OffsetX)
+            {
+                OnPropertyChanged();
+                return;
+            }
             (float sx, _, _) = GetCurrentMonitorScale();
-            _model.OffsetX = (int)Math.Round(value / Math.Max(0.0001f, sx));
+            _model.OffsetX = (int)Math.Round(clampedX / Math.Max(0.0001f, sx));
             OnPropertyChanged();
             OnPropertyChanged(nameof(CoordinatesDisplay));
             _onModified();
@@ -266,9 +275,15 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         }
         set
         {
-            if (_model.IsLocked || value == OffsetY) return;
+            if (_model.IsLocked) return;
+            (_, int clampedY) = ClampMonitorPosition(OffsetX, value);
+            if (clampedY == OffsetY)
+            {
+                OnPropertyChanged();
+                return;
+            }
             (_, float sy, _) = GetCurrentMonitorScale();
-            _model.OffsetY = (int)Math.Round(value / Math.Max(0.0001f, sy));
+            _model.OffsetY = (int)Math.Round(clampedY / Math.Max(0.0001f, sy));
             OnPropertyChanged();
             OnPropertyChanged(nameof(CoordinatesDisplay));
             _onModified();
@@ -278,6 +293,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
     public void SetOffsetsFromDrag(int targetMonitorX, int targetMonitorY)
     {
         if (_model.IsLocked) return;
+        (targetMonitorX, targetMonitorY) = ClampMonitorPosition(targetMonitorX, targetMonitorY);
         (float sx, float sy, _) = GetCurrentMonitorScale();
         int newRefX = (int)Math.Round(targetMonitorX / Math.Max(0.0001f, sx));
         int newRefY = (int)Math.Round(targetMonitorY / Math.Max(0.0001f, sy));
@@ -300,6 +316,19 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CoordinatesDisplay));
             _onModified();
         }
+    }
+
+    private (int X, int Y) ClampMonitorPosition(int x, int y)
+    {
+        if (_isPositionConstrainedToBounds?.Invoke() != true)
+        {
+            return (x, y);
+        }
+
+        (int monW, int monH) = _getActiveMonitorSize();
+        int maxX = Math.Max(0, monW - Math.Max(0, (int)MathF.Round(ScaledImageWidth)));
+        int maxY = Math.Max(0, monH - Math.Max(0, (int)MathF.Round(ScaledImageHeight)));
+        return (Math.Clamp(x, 0, maxX), Math.Clamp(y, 0, maxY));
     }
 
     public string CoordinatesDisplay => $"({OffsetX}, {OffsetY})";

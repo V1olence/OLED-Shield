@@ -1863,6 +1863,16 @@
                             <TextBlock Text="On Save, removes the deleted layer's PNG file from the profile's Masks\ folder if no other layer in that profile uses it."
                                        FontSize="11.5"
                                        Foreground="#94A3B8"
+                                       Margin="22,2,0,12"
+                                       TextWrapping="Wrap" />
+
+                            <CheckBox Content="Prevent moving masks outside preview bounds"
+                                      IsChecked="{Binding ConstrainMasksToPreviewBounds}"
+                                      Foreground="#E2E8F0"
+                                      FontWeight="Medium" />
+                            <TextBlock Text="Keeps layer masks clamped inside the monitor preview area when dragging or editing X/Y coordinates."
+                                       FontSize="11.5"
+                                       Foreground="#94A3B8"
                                        Margin="22,2,0,0"
                                        TextWrapping="Wrap" />
                         </StackPanel>
