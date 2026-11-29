@@ -52,6 +52,7 @@ public sealed class FolderProfileRepository : IProfileRepository
     public event EventHandler? ProfilesChanged;
 
     public AppConfig CurrentConfig => _config;
+    public bool HasAnyAppProfileBindings => _appBindingRules.Length > 0;
 
     public IReadOnlyList<string> GetProfileNames()
     {

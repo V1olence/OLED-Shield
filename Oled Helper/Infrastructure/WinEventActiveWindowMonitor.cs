@@ -11,20 +11,26 @@ namespace OledHelper.Infrastructure;
 /// <summary>
 /// Zero-polling, event-driven foreground application monitor backed by <c>SetWinEventHook</c>
 /// (<c>EVENT_SYSTEM_FOREGROUND</c>, <c>WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS</c>).
-/// Caches process metadata keyed by <c>(PID, ProcessCreationFileTime)</c> and reuses window titles
-/// via stack-allocated buffers so repeated focus changes allocate zero heap memory.
+/// - Guards against hung/loading game windows via <c>IsHungAppWindow</c>.
+/// - Skips <c>OpenProcess</c>/<c>GetWindowText</c> completely when no per-app profile bindings exist.
+/// - Caches both positive <c>(PID, CreationTime)</c> metadata and negative <c>ERROR_ACCESS_DENIED</c> entries
+///   for elevated/anti-cheat protected games so kernel syscalls are never spammed.
 /// </summary>
 public sealed unsafe class WinEventActiveWindowMonitor : IActiveWindowMonitor
 {
     private const int MaxCachedProcesses = 64;
     private const int ObjIdWindow = 0;
+    private const long AccessDeniedRetryTtlMs = 10_000;
 
     private readonly record struct CachedProcessEntry(
         ulong CreationTimeTicks,
         string ProcessName,
-        string? ExecutablePath);
+        string? ExecutablePath,
+        bool IsAccessDenied,
+        long DeniedExpiresTick64);
 
     private readonly Dispatcher _dispatcher;
+    private readonly Func<bool>? _shouldQueryProcessMetadata;
     private readonly WINEVENTPROC _winEventProc;
     private readonly Action _startOnStaDelegate;
     private readonly Action _stopOnStaDelegate;
@@ -33,13 +39,17 @@ public sealed unsafe class WinEventActiveWindowMonitor : IActiveWindowMonitor
 
     private HWINEVENTHOOK _hookHandle;
     private nint _lastWindowHandle;
+    private uint _lastWindowPid;
+    private string _lastProcessName = string.Empty;
+    private string? _lastExecutablePath;
     private string _lastWindowTitle = string.Empty;
     private volatile bool _isRunning;
     private bool _disposed;
 
-    public WinEventActiveWindowMonitor(Dispatcher dispatcher)
+    public WinEventActiveWindowMonitor(Dispatcher dispatcher, Func<bool>? shouldQueryProcessMetadata = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _shouldQueryProcessMetadata = shouldQueryProcessMetadata;
         _winEventProc = OnWinEventCallback;
         _startOnStaDelegate = StartOnStaThread;
         _stopOnStaDelegate = StopOnStaThread;
@@ -135,6 +145,12 @@ public sealed unsafe class WinEventActiveWindowMonitor : IActiveWindowMonitor
             return;
         }
 
+        // Never block or query a hung / shader-compiling unresponsive game window on the STA thread.
+        if (PInvoke.IsHungAppWindow(hwnd))
+        {
+            return;
+        }
+
         uint pid = 0;
         _ = PInvoke.GetWindowThreadProcessId(hwnd, &pid);
         if (pid == 0 || pid == _ownProcessId)
@@ -142,30 +158,76 @@ public sealed unsafe class WinEventActiveWindowMonitor : IActiveWindowMonitor
             return;
         }
 
-        (string processName, string? executablePath) = ResolveCachedProcessMetadata(pid);
+        nint rawHwnd = (nint)hwnd.Value;
+
+        // Fast path when no per-app profile bindings exist: emit HWND/PID for topmost enforcement with 0 OpenProcess/GetWindowText syscalls!
+        if (_shouldQueryProcessMetadata is not null && !_shouldQueryProcessMetadata())
+        {
+            handler.Invoke(this, new ForegroundWindowInfo(rawHwnd, pid, string.Empty, null, string.Empty));
+            return;
+        }
+
+        string processName;
+        string? executablePath;
+
+        // L1 (HWND, PID) cache hit avoids even OpenProcess + GetProcessTimes when Alt-Tabbing back to the exact same window!
+        if (rawHwnd == _lastWindowHandle && pid == _lastWindowPid && _lastProcessName.Length > 0)
+        {
+            processName = _lastProcessName;
+            executablePath = _lastExecutablePath;
+        }
+        else
+        {
+            (processName, executablePath) = ResolveCachedProcessMetadata(pid);
+            _lastWindowHandle = rawHwnd;
+            _lastWindowPid = pid;
+            _lastProcessName = processName;
+            _lastExecutablePath = executablePath;
+        }
+
         string windowTitle = ReadWindowTitleZeroAllocIfUnchanged(hwnd);
 
-        _lastWindowHandle = (nint)hwnd.Value;
         handler.Invoke(
             this,
             new ForegroundWindowInfo(
-                (nint)hwnd.Value,
+                rawHwnd,
                 pid,
                 processName,
                 executablePath,
                 windowTitle));
     }
 
+    internal (string ProcessName, string? ExecutablePath) ResolveProcessMetadataForTest(uint pid) =>
+        ResolveCachedProcessMetadata(pid);
+
     private (string ProcessName, string? ExecutablePath) ResolveCachedProcessMetadata(uint pid)
     {
+        long nowTick64 = Environment.TickCount64;
+        if (_processCache.TryGetValue(pid, out CachedProcessEntry existingEntry) &&
+            existingEntry.IsAccessDenied &&
+            nowTick64 < existingEntry.DeniedExpiresTick64)
+        {
+            return (existingEntry.ProcessName, existingEntry.ExecutablePath);
+        }
+
         HANDLE hProcess = PInvoke.OpenProcess(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         if (hProcess.IsNull)
         {
-            if (_processCache.TryGetValue(pid, out CachedProcessEntry staleHit))
+            // Cache negative result (e.g. kernel anti-cheat stripped handle or protected system process) with bounded TTL.
+            if (_processCache.Count >= MaxCachedProcesses)
             {
-                return (staleHit.ProcessName, staleHit.ExecutablePath);
+                _processCache.Clear();
             }
-            return (string.Empty, null);
+
+            string fallbackName = existingEntry.ProcessName ?? string.Empty;
+            _processCache[pid] = new CachedProcessEntry(
+                CreationTimeTicks: 0,
+                ProcessName: fallbackName,
+                ExecutablePath: existingEntry.ExecutablePath,
+                IsAccessDenied: true,
+                DeniedExpiresTick64: nowTick64 + AccessDeniedRetryTtlMs);
+
+            return (fallbackName, existingEntry.ExecutablePath);
         }
 
         try
@@ -182,10 +244,11 @@ public sealed unsafe class WinEventActiveWindowMonitor : IActiveWindowMonitor
             }
 
             if (creationTicks != 0 &&
-                _processCache.TryGetValue(pid, out CachedProcessEntry cached) &&
-                cached.CreationTimeTicks == creationTicks)
+                !existingEntry.IsAccessDenied &&
+                existingEntry.CreationTimeTicks == creationTicks &&
+                existingEntry.ProcessName is not null)
             {
-                return (cached.ProcessName, cached.ExecutablePath);
+                return (existingEntry.ProcessName, existingEntry.ExecutablePath);
             }
 
             const int MaxPathChars = 512;
@@ -207,7 +270,12 @@ public sealed unsafe class WinEventActiveWindowMonitor : IActiveWindowMonitor
                 _processCache.Clear();
             }
 
-            _processCache[pid] = new CachedProcessEntry(creationTicks, procName, fullExePath);
+            _processCache[pid] = new CachedProcessEntry(
+                creationTicks,
+                procName,
+                fullExePath,
+                IsAccessDenied: false,
+                DeniedExpiresTick64: 0);
             return (procName, fullExePath);
         }
         finally

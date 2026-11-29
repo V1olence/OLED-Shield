@@ -75,8 +75,19 @@ public static class Program
         return app.Run();
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void TrackWeakPreview(SettingsWindow settingsWin, List<WeakReference<LivePreviewWindow>> list)
+    {
+        if (settingsWin.ActiveLivePreviewWindow is { } activePrev)
+        {
+            list.Add(new WeakReference<LivePreviewWindow>(activePrev));
+        }
+    }
+
     private static int RunSelfTest()
     {
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+
         string tempRoot = Path.Combine(Path.GetTempPath(), $"OledHelper_SelfTest_{Guid.NewGuid():N}");
         string externalAssetsDir = Path.Combine(Path.GetTempPath(), $"OledHelper_ExternalAssets_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
@@ -236,6 +247,10 @@ public static class Program
                 RetainSelfTestReadbackTexture = true
             };
             var hotkeyService = new GlobalHotkeyService();
+            var winEventMonitorProd = new WinEventActiveWindowMonitor(
+                Dispatcher.CurrentDispatcher,
+                () => repo.HasAnyAppProfileBindings);
+            var envMonitorProd = new OverlayEnvironmentMonitor(winEventMonitorProd);
 
             using var engine = new OverlayEngine(
                 Dispatcher.CurrentDispatcher,
@@ -244,7 +259,8 @@ public static class Program
                 repo,
                 overlayWindow,
                 renderer,
-                hotkeyService);
+                hotkeyService,
+                environmentMonitor: envMonitorProd);
 
             engine.Initialize();
             int initialBakeGen = engine.BakeGeneration;
@@ -768,6 +784,106 @@ public static class Program
                     $"Expected 0 DirectComposition commits during static Baked idle, got {renderer.CompositionCommitCount - commitsBeforeIdleLoop}.");
             }
             Console.WriteLine("[PASS] Zero-Allocation Hot Paths (0 B / 1,000 checks) & Zero-Commit Static Baked Idle (0 redundant DComp commits) verified.");
+
+            // 12. Verify 3D Game SetCursorPos Center-Lock Detector, Anti-Cheat Negative PID Cache, & 20-Cycle 4K HUD VRAM Leak Stability
+            var centerDetector = new IndependentLayerHoverController.CenterLockDetectorState();
+            if (centerDetector.UpdateAndCheckLocked(1920, 1080, 1920, 1080) ||
+                centerDetector.UpdateAndCheckLocked(1926, 1083, 1920, 1080))
+            {
+                throw new InvalidOperationException("Center-lock detector triggered prematurely before confirmed snap-back.");
+            }
+            if (!centerDetector.UpdateAndCheckLocked(1920, 1080, 1920, 1080) ||
+                !centerDetector.UpdateAndCheckLocked(1921, 1080, 1920, 1080))
+            {
+                throw new InvalidOperationException("Center-lock detector failed to detect 3D game SetCursorPos center snap-back and ±1 px jitter.");
+            }
+            if (centerDetector.UpdateAndCheckLocked(1980, 1140, 1920, 1080))
+            {
+                throw new InvalidOperationException("Center-lock detector failed to release immediately when cursor left center capture zone.");
+            }
+
+            // Verify anti-cheat / non-openable PID negative caching (0 B allocated on cached retries)
+            _ = winEventMonitorProd.ResolveProcessMetadataForTest(uint.MaxValue - 1);
+            long allocBeforeNegPid = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 500; i++)
+            {
+                _ = winEventMonitorProd.ResolveProcessMetadataForTest(uint.MaxValue - 1);
+            }
+            if (GC.GetAllocatedBytesForCurrentThread() - allocBeforeNegPid != 0)
+            {
+                throw new InvalidOperationException("Negative anti-cheat PID cache allocated memory on repeated lookups.");
+            }
+
+            // Generate realistic 4K Gaming HUD masks (minimap 380x380, hotbar 1400x110, quest tracker 420x260) and run 20 full lifecycle cycles
+            string hudMinimap4K = Path.Combine(externalAssetsDir, "hud_4k_minimap.png");
+            string hudHotbar4K = Path.Combine(externalAssetsDir, "hud_4k_hotbar.png");
+            string hudQuest4K = Path.Combine(externalAssetsDir, "hud_4k_quest.png");
+            SampleMaskGenerator.GenerateRoundedHudMaskPng(hudMinimap4K, 380, 380, cornerRadius: 36);
+            SampleMaskGenerator.GenerateSolidBarMaskPng(hudHotbar4K, 1400, 110, alpha: 0.92);
+            SampleMaskGenerator.GenerateRoundedHudMaskPng(hudQuest4K, 420, 260, cornerRadius: 20);
+
+            vm.OpenCreateProfilePopupCommand.Execute(null);
+            vm.ProposedProfileName = "Hud4KStress";
+            vm.CopyLayersFromCurrentProfile = false;
+            vm.ConfirmProfilePopupCommand.Execute(null);
+
+            DimmingProfile stressEditInit = engine.EnterEditMode();
+            stressEditInit.Layers.AddRange(
+            [
+                new MaskRegionLayer { Name = "4K Minimap", PngFilePath = repo.ImportMaskIntoProfile("Hud4KStress", hudMinimap4K), OffsetX = 3420, OffsetY = 40, ReferenceMonitorWidth = 3840, ReferenceMonitorHeight = 2160 },
+                new MaskRegionLayer { Name = "4K Hotbar", PngFilePath = repo.ImportMaskIntoProfile("Hud4KStress", hudHotbar4K), OffsetX = 1220, OffsetY = 2020, ReferenceMonitorWidth = 3840, ReferenceMonitorHeight = 2160 },
+                new MaskRegionLayer { Name = "4K QuestLog", PngFilePath = repo.ImportMaskIntoProfile("Hud4KStress", hudQuest4K), OffsetX = 3380, OffsetY = 460, ReferenceMonitorWidth = 3840, ReferenceMonitorHeight = 2160 }
+            ]);
+            engine.BakeAndExitEditMode();
+
+            renderer.RetainSelfTestReadbackTexture = false;
+            long vramAfterWarmupCycle = 0;
+            var trackedPreviewWins = new List<WeakReference<LivePreviewWindow>>();
+            for (int cycle = 1; cycle <= 20; cycle++)
+            {
+                vm.SelectedProfileName = "Default";
+                vm.SelectedProfileName = "Hud4KStress";
+                vm.EnterEditModeCommand.Execute(null);
+                TrackWeakPreview(settingsWin, trackedPreviewWins);
+                vm.EditGlobalFeatherSizePx = 20 + (cycle % 16);
+                vm.BakeOverlayCommand.Execute(null);
+                renderer.Resize(3840, 2160);
+
+                if (engine.LoadedEditLayerBitmapCount != 0 || renderer.IsEditSwapChainAllocated)
+                {
+                    throw new InvalidOperationException($"Cycle {cycle} leaked edit layer bitmaps or swap chain.");
+                }
+
+                if (cycle == 3)
+                {
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.SystemIdle);
+                    Thread.Sleep(40);
+                    renderer.TrimGpuResources();
+                    MemoryOptimizer.CompactAndTrimForActiveBackgroundRuntime(trimWorkingSet: false);
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.SystemIdle);
+                    vramAfterWarmupCycle = renderer.QueryProcessVramBytes();
+                }
+            }
+
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.SystemIdle);
+            Thread.Sleep(60);
+            renderer.TrimGpuResources();
+            MemoryOptimizer.CompactAndTrimForActiveBackgroundRuntime(trimWorkingSet: false);
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.SystemIdle);
+            int survivingWins = trackedPreviewWins.Count(w => w.TryGetTarget(out _));
+            if (survivingWins != 0)
+            {
+                throw new InvalidOperationException($"Expected 0 surviving LivePreviewWindow instances after GC, got {survivingWins}.");
+            }
+            long vramAfter20Cycles = renderer.QueryProcessVramBytes();
+            long vramGrowthBytes = vramAfter20Cycles - vramAfterWarmupCycle;
+            // Allow small WDDM page-table noise (< 8 MB) across 20 full 4K swapchain+bake cycles (1 unfreed 4K swapchain alone would be > 66 MB!)
+            if (vramGrowthBytes > 8 * 1024 * 1024)
+            {
+                throw new InvalidOperationException(
+                    $"VRAM leak detected across 20 Edit->Scrub->Bake->Switch cycles: grew by {vramGrowthBytes / (1024.0 * 1024.0):F2} MB.");
+            }
+            Console.WriteLine($"[PASS] 20-Cycle 4K Gaming HUD Stress, 3D Cursor-Lock & Anti-Cheat Cache: VRAM baseline={vramAfterWarmupCycle / (1024.0 * 1024.0):F2} MB, after 20 cycles={vramAfter20Cycles / (1024.0 * 1024.0):F2} MB (delta={vramGrowthBytes / 1024.0:+0.0;-0.0;0.0} KB).");
 
             settingsWin.Close();
             Console.WriteLine($"[PASS] Full Multi-Profile & Two-State Pipeline Verified (scRGB Active = {engine.IsHdrColorSpaceActive}).");

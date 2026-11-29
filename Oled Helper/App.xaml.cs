@@ -23,6 +23,10 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Force WPF configuration/preview windows onto MIL software rendering so WPF never spins up a parallel
+        // Direct3D 9Ex (d3d9.dll) GPU context that permanently hoards VRAM after closing to tray or interferes with game VRR.
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+
         base.OnStartup(e);
 
         _configStore = new JsonConfigStore();
@@ -36,7 +40,9 @@ public partial class App : Application
         var hotkeyService = new GlobalHotkeyService();
         var overlayWindow = new Win32OverlayWindow(targetMonitor);
         var renderer = new DCompOverlayRenderer();
-        var activeWindowMonitor = new WinEventActiveWindowMonitor(Dispatcher);
+        var activeWindowMonitor = new WinEventActiveWindowMonitor(
+            Dispatcher,
+            () => _profileRepository.HasAnyAppProfileBindings);
         var environmentMonitor = new OverlayEnvironmentMonitor(activeWindowMonitor);
 
         _overlayEngine = new OverlayEngine(

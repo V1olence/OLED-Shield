@@ -20,9 +20,11 @@ GetDpiForMonitor
 RegisterHotKey
 UnregisterHotKey
 GetCursorPos
+GetClipCursor
 GetCursorInfo
 CURSORINFO
 CURSORINFO_FLAGS
+IsHungAppWindow
 GetCurrentProcess
 SetProcessWorkingSetSize
 SetWinEventHook

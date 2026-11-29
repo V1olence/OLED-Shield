@@ -1,18 +1,20 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Windows.Threading;
 using OledHelper.Abstractions;
 using OledHelper.Models;
 using Windows.Win32;
+using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace OledHelper.Rendering;
 
 /// <summary>
 /// Zero-allocation adaptive background cursor hover controller for Independent Layers Mode.
-/// - Value-type <see cref="LayerHoverSlot"/> array iterated via <see cref="Span{T}"/> (0 heap allocations per check).
-/// - Precomputed padded screen-space union bounding box (<see cref="PixelRect"/>) rejects out-of-region mouse movement
-///   in O(1) without locking or per-layer grid lookups, backing off polling frequency automatically.
-/// - Coalesced pre-allocated command ring + cached delegate dispatches to the UI thread with 0 closures or List allocations.
+/// - Atomic 64-bit packed <see cref="PixelRect"/> bounds prevent torn 16-byte struct reads without locking.
+/// - 3D game cursor-lock filter detects hidden cursors (<c>CURSOR_SHOWING == 0</c>), tiny <c>ClipCursor</c> capture boxes,
+///   repeated <c>SetCursorPos</c> center-snap mouse-look loops, and ±2 px sensor jitter.
+/// - Epoch-guarded pre-allocated command ring + cached delegate dispatches to the UI thread with 0 closures or List allocations.
 /// </summary>
 public sealed unsafe class IndependentLayerHoverController : IDisposable
 {
@@ -22,7 +24,8 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
         Guid LayerId,
         float FromOpacity,
         float ToOpacity,
-        double DurationSeconds);
+        double DurationSeconds,
+        int Epoch);
 
     private struct LayerHoverSlot
     {
@@ -54,12 +57,61 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
         }
     }
 
+    internal struct CenterLockDetectorState
+    {
+        private bool _visitedExactCenter;
+        private bool _displacedFromCenter;
+        private int _snapBackCount;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool UpdateAndCheckLocked(int screenX, int screenY, int monCenterX, int monCenterY)
+        {
+            int dx = Math.Abs(screenX - monCenterX);
+            int dy = Math.Abs(screenY - monCenterY);
+
+            // Leaving the 28px center capture radius immediately clears 3D camera center-lock state.
+            if (dx > 28 || dy > 28)
+            {
+                _visitedExactCenter = false;
+                _displacedFromCenter = false;
+                _snapBackCount = 0;
+                return false;
+            }
+
+            bool atExactCenter = dx == 0 && dy == 0;
+            if (atExactCenter)
+            {
+                if (_visitedExactCenter && _displacedFromCenter)
+                {
+                    _snapBackCount = Math.Min(8, _snapBackCount + 1);
+                    _displacedFromCenter = false;
+                }
+                _visitedExactCenter = true;
+            }
+            else if (_visitedExactCenter)
+            {
+                _displacedFromCenter = true;
+            }
+
+            return _snapBackCount >= 1;
+        }
+
+        public void Reset()
+        {
+            _visitedExactCenter = false;
+            _displacedFromCenter = false;
+            _snapBackCount = 0;
+        }
+    }
+
     private const int InsideRegionPollMs = 20;
     private const int OutsideRegionMovingPollMs = 120;
     private const int StationaryInitialPollMs = 80;
     private const int StationaryMaxPollMs = 350;
-    private const int HiddenCursorPollMs = 400;
+    private const int HiddenOrLockedCursorPollMs = 350;
     private const int UnionBoundsPaddingPx = 96;
+    private const int MicroJitterDeadzonePx = 2;
+    private const int MaxClipCaptureBoxSizePx = 64;
     private static readonly uint CursorInfoByteSize = (uint)sizeof(CURSORINFO);
 
     private readonly Dispatcher _dispatcher;
@@ -70,6 +122,7 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
 
     private LayerHoverSlot[] _slots = new LayerHoverSlot[8];
     private int _slotCount;
+    private int _configEpoch;
 
     private PendingAnimationCommand[] _pendingCommands = new PendingAnimationCommand[16];
     private int _pendingCommandCount;
@@ -80,7 +133,8 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
     private int _uiResetDispatchQueued;
 
     private MonitorDescriptor? _monitor;
-    private PixelRect _paddedScreenUnionBounds;
+    private long _packedPaddedScreenBounds;
+    private long _packedMonitorCenter;
     private volatile bool _anyRevealedOrPending;
     private double _fadeOutDelaySec = 0.15;
     private double _fadeInDelaySec = 0.15;
@@ -124,6 +178,7 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
         bool shouldStop = false;
         lock (_sync)
         {
+            _configEpoch++;
             int count = trackedLayers.Count;
             if (_slots.Length < count)
             {
@@ -158,7 +213,7 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
                 };
             }
 
-            RecomputePaddedScreenUnionBoundsLocked(monitor);
+            PublishMonitorGeometryLocked(monitor);
 
             if (_slotCount == 0 && _isRunning)
             {
@@ -177,12 +232,17 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
         lock (_sync)
         {
             _monitor = monitor;
-            RecomputePaddedScreenUnionBoundsLocked(monitor);
+            PublishMonitorGeometryLocked(monitor);
         }
     }
 
-    private void RecomputePaddedScreenUnionBoundsLocked(MonitorDescriptor monitor)
+    private void PublishMonitorGeometryLocked(MonitorDescriptor monitor)
     {
+        int centerX = monitor.Left + (monitor.Width / 2);
+        int centerY = monitor.Top + (monitor.Height / 2);
+        long packedCenter = ((long)(uint)centerX) | ((long)(uint)centerY << 32);
+        Volatile.Write(ref _packedMonitorCenter, packedCenter);
+
         PixelRect localUnion = PixelRect.Empty;
         ReadOnlySpan<LayerHoverSlot> slots = _slots.AsSpan(0, _slotCount);
         for (int i = 0; i < slots.Length; i++)
@@ -192,17 +252,17 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
 
         if (localUnion.IsEmpty)
         {
-            _paddedScreenUnionBounds = PixelRect.Empty;
+            Volatile.Write(ref _packedPaddedScreenBounds, 0L);
             return;
         }
 
-        var screenUnion = new PixelRect(
+        PixelRect padded = new PixelRect(
             monitor.Left + localUnion.Left,
             monitor.Top + localUnion.Top,
             monitor.Left + localUnion.Right,
-            monitor.Top + localUnion.Bottom);
+            monitor.Top + localUnion.Bottom).Inflate(UnionBoundsPaddingPx, UnionBoundsPaddingPx);
 
-        _paddedScreenUnionBounds = screenUnion.Inflate(UnionBoundsPaddingPx, UnionBoundsPaddingPx);
+        Volatile.Write(ref _packedPaddedScreenBounds, padded.PackToInt64Clamped());
     }
 
     public void Clear()
@@ -210,12 +270,13 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
         Stop();
         lock (_sync)
         {
+            _configEpoch++;
             Array.Clear(_slots, 0, _slotCount);
             _slotCount = 0;
             _pendingCommandCount = 0;
             _anyRevealedOrPending = false;
             _monitor = null;
-            _paddedScreenUnionBounds = PixelRect.Empty;
+            Volatile.Write(ref _packedPaddedScreenBounds, 0L);
         }
     }
 
@@ -277,6 +338,7 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
             bool hasResets = false;
             lock (_sync)
             {
+                _configEpoch++;
                 _pendingCommandCount = 0;
                 _pendingResetCount = 0;
                 _anyRevealedOrPending = false;
@@ -319,12 +381,26 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool IsCursorClippedToGameCaptureBox()
+    {
+        if (!PInvoke.GetClipCursor(out RECT clip))
+        {
+            return false;
+        }
+
+        int w = clip.right - clip.left;
+        int h = clip.bottom - clip.top;
+        return w > 0 && h > 0 && w <= MaxClipCaptureBoxSizePx && h <= MaxClipCaptureBoxSizePx;
+    }
+
     private void WorkerLoop(ManualResetEventSlim stopSignal)
     {
-        int lastX = int.MinValue;
-        int lastY = int.MinValue;
-        bool wasCursorVisible = true;
+        int anchorX = int.MinValue;
+        int anchorY = int.MinValue;
+        bool wasCursorUsable = true;
         int currentSleepMs = StationaryInitialPollMs;
+        CenterLockDetectorState centerLock = default;
 
         while (!stopSignal.Wait(currentSleepMs))
         {
@@ -337,39 +413,57 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
             bool cursorVisible = PInvoke.GetCursorInfo(ref cursorInfo) &&
                                  (cursorInfo.flags & CURSORINFO_FLAGS.CURSOR_SHOWING) != 0;
 
-            if (!cursorVisible)
+            int screenX = cursorVisible ? cursorInfo.ptScreenPos.X : 0;
+            int screenY = cursorVisible ? cursorInfo.ptScreenPos.Y : 0;
+
+            bool lockedByGame = false;
+            if (cursorVisible)
             {
-                if (wasCursorVisible || _anyRevealedOrPending)
+                long packedCenter = Volatile.Read(ref _packedMonitorCenter);
+                int monCenterX = (int)(uint)(packedCenter & 0xFFFFFFFF);
+                int monCenterY = (int)(uint)((ulong)packedCenter >> 32);
+                lockedByGame = IsCursorClippedToGameCaptureBox() ||
+                               centerLock.UpdateAndCheckLocked(screenX, screenY, monCenterX, monCenterY);
+            }
+            else
+            {
+                centerLock.Reset();
+            }
+
+            bool cursorUsable = cursorVisible && !lockedByGame;
+            if (!cursorUsable)
+            {
+                if (wasCursorUsable || _anyRevealedOrPending)
                 {
                     long hiddenTicks = Stopwatch.GetTimestamp();
                     if (EvaluateAndQueueCommands(false, 0, 0, hiddenTicks, out bool pendingWhenHidden))
                     {
                         ScheduleUiAnimationDrain();
                     }
-                    currentSleepMs = pendingWhenHidden ? InsideRegionPollMs : HiddenCursorPollMs;
+                    currentSleepMs = pendingWhenHidden ? InsideRegionPollMs : HiddenOrLockedCursorPollMs;
                 }
                 else
                 {
-                    currentSleepMs = HiddenCursorPollMs;
+                    currentSleepMs = HiddenOrLockedCursorPollMs;
                 }
 
-                wasCursorVisible = false;
+                wasCursorUsable = false;
                 continue;
             }
 
-            int screenX = cursorInfo.ptScreenPos.X;
-            int screenY = cursorInfo.ptScreenPos.Y;
-            bool cursorMoved = !wasCursorVisible || screenX != lastX || screenY != lastY;
-            wasCursorVisible = true;
+            // Deadzone filter: ignore ±2 px sensor/SetCursorPos jitter when computing stationary state.
+            bool cursorMoved = !wasCursorUsable ||
+                               anchorX == int.MinValue ||
+                               Math.Abs(screenX - anchorX) > MicroJitterDeadzonePx ||
+                               Math.Abs(screenY - anchorY) > MicroJitterDeadzonePx;
+            wasCursorUsable = true;
 
-            // Fast path 1: Stationary cursor with no pending delay timer -> zero hit-testing, progressive sleep backoff!
             if (!cursorMoved && !_anyRevealedOrPending)
             {
                 currentSleepMs = Math.Min(StationaryMaxPollMs, currentSleepMs + 60);
                 continue;
             }
 
-            // Fast path 2: Stationary cursor over an already-revealed layer with no pending timer -> back off cleanly!
             if (!cursorMoved)
             {
                 long checkTicks = Stopwatch.GetTimestamp();
@@ -384,12 +478,11 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
                 continue;
             }
 
-            lastX = screenX;
-            lastY = screenY;
+            anchorX = screenX;
+            anchorY = screenY;
 
-            // Fast path 3: Cursor moved, but is outside the padded union bounding box of all dimmed layers
-            // and no layer is currently revealed or waiting on a delay -> O(1) bounds reject without lock or grid reads!
-            PixelRect paddedBounds = _paddedScreenUnionBounds;
+            // Lock-free atomic 64-bit bounds unpack prevents 16-byte struct tearing across threads!
+            PixelRect paddedBounds = PixelRect.UnpackFromInt64(Volatile.Read(ref _packedPaddedScreenBounds));
             if (!_anyRevealedOrPending && !paddedBounds.Contains(screenX, screenY))
             {
                 currentSleepMs = OutsideRegionMovingPollMs;
@@ -427,9 +520,11 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
         Span<PendingAnimationCommand> localCommands = stackalloc PendingAnimationCommand[32];
         PendingAnimationCommand[]? overflowArray = null;
         int count;
+        int currentEpoch;
 
         lock (_sync)
         {
+            currentEpoch = _configEpoch;
             count = _pendingCommandCount;
             if (count == 0)
             {
@@ -452,18 +547,28 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
             ? overflowArray.AsSpan(0, count)
             : localCommands[..count];
 
+        bool anyApplied = false;
         for (int i = 0; i < batch.Length; i++)
         {
             ref readonly PendingAnimationCommand cmd = ref batch[i];
+            if (cmd.Epoch != currentEpoch)
+            {
+                continue;
+            }
+
             _renderer.AnimateIndependentLayerOpacity(
                 cmd.LayerId,
                 cmd.FromOpacity,
                 cmd.ToOpacity,
                 cmd.DurationSeconds,
                 commit: false);
+            anyApplied = true;
         }
 
-        _renderer.CommitComposition();
+        if (anyApplied)
+        {
+            _renderer.CommitComposition();
+        }
     }
 
     private void DrainPendingResetsOnUiThread()
@@ -579,6 +684,7 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
             int localX = screenX - mon.Left;
             int localY = screenY - mon.Top;
             bool anyRevealed = false;
+            int epoch = _configEpoch;
 
             Span<LayerHoverSlot> slots = _slots.AsSpan(0, _slotCount);
             for (int i = 0; i < slots.Length; i++)
@@ -632,7 +738,7 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
                     anyRevealed = true;
                 }
 
-                EnqueueCommandLocked(new PendingAnimationCommand(slot.LayerId, currentOpacity, targetOpacity, scaledDurationSec));
+                EnqueueCommandLocked(new PendingAnimationCommand(slot.LayerId, currentOpacity, targetOpacity, scaledDurationSec, epoch));
                 queuedAny = true;
             }
 
@@ -656,7 +762,6 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
 
     private void EnqueueCommandLocked(PendingAnimationCommand command)
     {
-        // Replace any un-drained command for the same layer so rapid reversals coalesce cleanly.
         for (int i = 0; i < _pendingCommandCount; i++)
         {
             if (_pendingCommands[i].LayerId == command.LayerId)
@@ -677,6 +782,7 @@ public sealed unsafe class IndependentLayerHoverController : IDisposable
         Stop();
         lock (_sync)
         {
+            _configEpoch++;
             Array.Clear(_slots, 0, _slotCount);
             _slotCount = 0;
             _pendingCommandCount = 0;

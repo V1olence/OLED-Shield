@@ -8,27 +8,30 @@ namespace OledHelper.Rendering;
 
 /// <summary>
 /// Adaptive zero-allocation cursor hover tracker (<see cref="ICursorTracker"/>):
-/// - Uses <see cref="PixelRect"/> value-type hit-test regions and <see cref="ReadOnlySpan{T}"/> checks.
-/// - Backs off polling when stationary or outside the padded bounding box of dimmed regions.
-/// - Runs a bounded high-precision frame loop (~60 Hz) strictly while a hover fade animation is in flight,
-///   then immediately suspends the frame loop once target opacity is reached.
+/// - Uses atomic 64-bit packed <see cref="PixelRect"/> bounds and <see cref="ReadOnlySpan{T}"/> region checks.
+/// - Filters 3D game <c>ClipCursor</c> capture boxes, <c>SetCursorPos</c> center-snap loops, and ±2 px sensor jitter.
+/// - Paces active fade steps at 50 Hz with a 1.2% opacity delta floor to avoid DWM contention in VRR games,
+///   suspending to 0 Hz immediately when target opacity is reached, and restoring 1.0 opacity cleanly on <see cref="Stop"/>.
 /// </summary>
 public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
 {
-    private const int ActiveFadeFrameIntervalMs = 16;
+    private const int ActiveFadeFrameIntervalMs = 20;
     private const int NearRegionPollMs = 25;
     private const int OutsideRegionPollMs = 140;
     private const int StationaryInitialPollMs = 90;
     private const int StationaryMaxPollMs = 400;
     private const int HiddenCursorPollMs = 400;
     private const int BoundsPaddingPx = 96;
+    private const int MicroJitterDeadzonePx = 2;
+    private const float MinOpacityStepDelta = 0.012f;
     private static readonly uint CursorInfoByteSize = (uint)sizeof(CURSORINFO);
 
     private readonly object _sync = new();
     private PixelRect[] _hitRegions = new PixelRect[8];
     private int _regionCount;
     private MonitorDescriptor? _monitor;
-    private PixelRect _paddedScreenUnionBounds;
+    private long _packedPaddedBounds;
+    private long _packedMonitorCenter;
 
     private double _fadeOutDelaySec = 0.15;
     private double _fadeInDelaySec = 0.15;
@@ -37,6 +40,7 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
     private ManualResetEventSlim? _stopSignal;
     private Thread? _workerThread;
     private volatile bool _isRunning;
+    private volatile bool _wasRevealedBeforeStop;
     private bool _disposed;
 
     public event EventHandler<HoverRevealState>? HoverStateChanged;
@@ -60,6 +64,10 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
             _fadeInDelaySec = Math.Clamp(fadeInDelayMs, 0, 5000) / 1000.0;
             _fadeDurationSec = Math.Clamp(fadeDurationMs, 50, 3000) / 1000.0;
 
+            int centerX = monitor.Left + (monitor.Width / 2);
+            int centerY = monitor.Top + (monitor.Height / 2);
+            Volatile.Write(ref _packedMonitorCenter, ((long)(uint)centerX) | ((long)(uint)centerY << 32));
+
             if (_hitRegions.Length < monitorLocalRegions.Length)
             {
                 _hitRegions = new PixelRect[Math.Max(monitorLocalRegions.Length, _hitRegions.Length * 2)];
@@ -73,13 +81,15 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
                 localUnion = localUnion.Union(monitorLocalRegions[i]);
             }
 
-            _paddedScreenUnionBounds = localUnion.IsEmpty
+            PixelRect padded = localUnion.IsEmpty
                 ? PixelRect.Empty
                 : new PixelRect(
                     monitor.Left + localUnion.Left,
                     monitor.Top + localUnion.Top,
                     monitor.Left + localUnion.Right,
                     monitor.Top + localUnion.Bottom).Inflate(BoundsPaddingPx, BoundsPaddingPx);
+
+            Volatile.Write(ref _packedPaddedBounds, padded.PackToInt64Clamped());
 
             if (_regionCount == 0 && _isRunning)
             {
@@ -105,6 +115,7 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
             }
 
             _isRunning = true;
+            _wasRevealedBeforeStop = false;
             var stopSignal = new ManualResetEventSlim(false);
             _stopSignal = stopSignal;
 
@@ -145,6 +156,12 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
             }
             signalToSet.Dispose();
         }
+
+        if (_wasRevealedBeforeStop)
+        {
+            _wasRevealedBeforeStop = false;
+            HoverStateChanged?.Invoke(this, HoverRevealState.Inactive);
+        }
     }
 
     private void WorkerEntryPoint(object? state)
@@ -157,8 +174,8 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
 
     private void WorkerLoop(ManualResetEventSlim stopSignal)
     {
-        int lastX = int.MinValue;
-        int lastY = int.MinValue;
+        int anchorX = int.MinValue;
+        int anchorY = int.MinValue;
         bool desiredRevealed = false;
         bool hasPendingDelay = false;
         bool pendingTargetRevealed = false;
@@ -166,12 +183,14 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
 
         bool isFadeAnimating = false;
         float currentOpacity = 1f;
+        float lastEmittedOpacity = 1f;
         float animFromOpacity = 1f;
         float animTargetOpacity = 1f;
         long animStartTicks = 0;
         double animDurationSec = 0;
 
         int sleepMs = StationaryInitialPollMs;
+        IndependentLayerHoverController.CenterLockDetectorState centerLock = default;
 
         while (!stopSignal.Wait(sleepMs))
         {
@@ -187,27 +206,52 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
 
             int screenX = cursorVisible ? cursorInfo.ptScreenPos.X : int.MinValue;
             int screenY = cursorVisible ? cursorInfo.ptScreenPos.Y : int.MinValue;
-            bool cursorMoved = screenX != lastX || screenY != lastY;
 
-            // Fast stationary skip ONLY when no fade animation and no delay timer are running!
-            if (!isFadeAnimating && !hasPendingDelay && !cursorMoved)
+            bool lockedByGame = false;
+            if (cursorVisible)
             {
-                sleepMs = cursorVisible
+                long packedCenter = Volatile.Read(ref _packedMonitorCenter);
+                int monCenterX = (int)(uint)(packedCenter & 0xFFFFFFFF);
+                int monCenterY = (int)(uint)((ulong)packedCenter >> 32);
+                lockedByGame = IndependentLayerHoverController.IsCursorClippedToGameCaptureBox() ||
+                               centerLock.UpdateAndCheckLocked(screenX, screenY, monCenterX, monCenterY);
+            }
+            else
+            {
+                centerLock.Reset();
+            }
+
+            bool cursorUsable = cursorVisible && !lockedByGame;
+            bool cursorMoved = cursorUsable &&
+                               (anchorX == int.MinValue ||
+                                Math.Abs(screenX - anchorX) > MicroJitterDeadzonePx ||
+                                Math.Abs(screenY - anchorY) > MicroJitterDeadzonePx);
+
+            if (!isFadeAnimating && !hasPendingDelay && !cursorMoved && (!desiredRevealed || cursorUsable))
+            {
+                sleepMs = cursorUsable
                     ? Math.Min(StationaryMaxPollMs, sleepMs + 60)
                     : HiddenCursorPollMs;
                 continue;
             }
 
-            lastX = screenX;
-            lastY = screenY;
+            if (cursorUsable && cursorMoved)
+            {
+                anchorX = screenX;
+                anchorY = screenY;
+            }
+            else if (!cursorUsable)
+            {
+                anchorX = int.MinValue;
+                anchorY = int.MinValue;
+            }
 
-            PixelRect paddedBounds = _paddedScreenUnionBounds;
-            bool insidePadded = cursorVisible && paddedBounds.Contains(screenX, screenY);
+            PixelRect paddedBounds = PixelRect.UnpackFromInt64(Volatile.Read(ref _packedPaddedBounds));
+            bool insidePadded = cursorUsable && paddedBounds.Contains(screenX, screenY);
 
-            // Fast out-of-bounds skip when overlay is fully dimmed (1.0), not animating, and not pending delay!
             if (!isFadeAnimating && !hasPendingDelay && !desiredRevealed && !insidePadded)
             {
-                sleepMs = cursorVisible ? OutsideRegionPollMs : HiddenCursorPollMs;
+                sleepMs = cursorUsable ? OutsideRegionPollMs : HiddenCursorPollMs;
                 continue;
             }
 
@@ -239,7 +283,9 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
                     if (!isFadeAnimating)
                     {
                         currentOpacity = animTargetOpacity;
-                        EmitHoverState(currentOpacity < 0.999f, localX, localY, currentOpacity);
+                        lastEmittedOpacity = currentOpacity;
+                        _wasRevealedBeforeStop = currentOpacity < 0.999f;
+                        EmitHoverState(_wasRevealedBeforeStop, localX, localY, currentOpacity);
                     }
                 }
             }
@@ -248,11 +294,11 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
                 hasPendingDelay = false;
             }
 
-            // Bounded high-precision frame step ONLY while fade animation is actively running; suspends immediately on completion!
             if (isFadeAnimating)
             {
                 double elapsed = (nowTicks - animStartTicks) / (double)Stopwatch.Frequency;
-                if (elapsed >= animDurationSec)
+                bool finished = elapsed >= animDurationSec;
+                if (finished)
                 {
                     currentOpacity = animTargetOpacity;
                     isFadeAnimating = false;
@@ -264,7 +310,12 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
                     currentOpacity = (float)Math.Clamp(animFromOpacity + ((animTargetOpacity - animFromOpacity) * smooth), 0.0, 1.0);
                 }
 
-                EmitHoverState(currentOpacity < 0.999f, localX, localY, currentOpacity);
+                if (finished || MathF.Abs(currentOpacity - lastEmittedOpacity) >= MinOpacityStepDelta)
+                {
+                    lastEmittedOpacity = currentOpacity;
+                    _wasRevealedBeforeStop = currentOpacity < 0.999f;
+                    EmitHoverState(_wasRevealedBeforeStop, localX, localY, currentOpacity);
+                }
             }
 
             if (isFadeAnimating)
@@ -275,7 +326,7 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
             {
                 sleepMs = NearRegionPollMs;
             }
-            else if (!cursorVisible)
+            else if (!cursorUsable)
             {
                 sleepMs = HiddenCursorPollMs;
             }
@@ -317,6 +368,11 @@ public sealed unsafe class AdaptiveBakedCursorTracker : ICursorTracker
 
     private void EmitHoverState(bool isActive, float localX, float localY, float opacityMultiplier)
     {
+        if (!_isRunning)
+        {
+            return;
+        }
+
         HoverStateChanged?.Invoke(
             this,
             isActive

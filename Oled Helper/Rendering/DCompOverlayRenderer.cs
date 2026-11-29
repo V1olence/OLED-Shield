@@ -132,6 +132,35 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
     internal bool RetainSelfTestReadbackTexture { get; set; }
     internal bool IsEditSwapChainAllocated => _editSwapChain is not null;
 
+    /// <summary>
+    /// Queries WDDM kernel per-process local GPU video memory usage via <see cref="IDXGIAdapter3.QueryVideoMemoryInfo"/>.
+    /// </summary>
+    internal long QueryProcessVramBytes()
+    {
+        if (_d3dDevice is null)
+        {
+            return 0;
+        }
+
+        try
+        {
+            using IDXGIDevice dxgiDevice = _d3dDevice.QueryInterface<IDXGIDevice>();
+            using IDXGIAdapter adapter = dxgiDevice.GetAdapter();
+            using IDXGIAdapter3? adapter3 = adapter.QueryInterfaceOrNull<IDXGIAdapter3>();
+            if (adapter3 is not null)
+            {
+                QueryVideoMemoryInfo memInfo = adapter3.QueryVideoMemoryInfo(0, MemorySegmentGroup.Local);
+                return (long)memInfo.CurrentUsage;
+            }
+        }
+        catch
+        {
+            // Fallback on software/WARP adapters
+        }
+
+        return ActiveRuntimeVramBytesEstimate;
+    }
+
     internal long ActiveRuntimeVramBytesEstimate
     {
         get
@@ -939,6 +968,11 @@ public sealed class DCompOverlayRenderer : IOverlayRenderer
 
                 _bakedCompVisual = visual;
                 _bakedCompEffectGroup = effectGroup;
+                _lastCommittedBakedOpacity = 1.0f;
+            }
+            else if (MathF.Abs(_lastCommittedBakedOpacity - 1.0f) > 0.0005f)
+            {
+                _bakedCompEffectGroup.SetOpacity(1.0f).CheckError();
                 _lastCommittedBakedOpacity = 1.0f;
             }
 

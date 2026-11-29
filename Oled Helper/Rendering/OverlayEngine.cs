@@ -34,14 +34,17 @@ public sealed class OverlayEngine : IDisposable
     // Pre-allocated zero-closure UI thread delegates
     private readonly Action _applyDisplayChangeDelegate;
     private readonly Action _applyDeviceRecreatedDelegate;
+    private readonly Action _applyProfileSwitchDelegate;
     private readonly Action _applyForegroundDelegate;
     private readonly Action _applyHoverDelegate;
     private readonly object _eventSync = new();
 
     private int _displayChangeQueued;
     private int _deviceRecreatedQueued;
+    private int _profileSwitchQueued;
     private int _foregroundQueued;
     private int _hoverQueued;
+    private DimmingProfile? _pendingProfileSwitch;
     private ForegroundWindowInfo _latestForegroundInfo;
     private HoverRevealState _pendingHoverState = HoverRevealState.Inactive;
 
@@ -86,6 +89,7 @@ public sealed class OverlayEngine : IDisposable
 
         _applyDisplayChangeDelegate = ApplyCoalescedDisplayEnvironmentChange;
         _applyDeviceRecreatedDelegate = ApplyCoalescedDeviceRecreated;
+        _applyProfileSwitchDelegate = ApplyCoalescedProfileSwitch;
         _applyForegroundDelegate = ApplyCoalescedForegroundWindowChange;
         _applyHoverDelegate = ApplyCoalescedHoverStateChange;
 
@@ -742,10 +746,32 @@ public sealed class OverlayEngine : IDisposable
         if (_dispatcher.CheckAccess())
         {
             ApplyProfileSwitch(profile);
+            return;
         }
-        else
+
+        lock (_eventSync)
         {
-            _dispatcher.BeginInvoke(() => ApplyProfileSwitch(profile));
+            _pendingProfileSwitch = profile;
+        }
+
+        if (Interlocked.CompareExchange(ref _profileSwitchQueued, 1, 0) == 0)
+        {
+            _dispatcher.BeginInvoke(_applyProfileSwitchDelegate);
+        }
+    }
+
+    private void ApplyCoalescedProfileSwitch()
+    {
+        Interlocked.Exchange(ref _profileSwitchQueued, 0);
+        DimmingProfile? target;
+        lock (_eventSync)
+        {
+            target = _pendingProfileSwitch;
+            _pendingProfileSwitch = null;
+        }
+        if (target is not null)
+        {
+            ApplyProfileSwitch(target);
         }
     }
 
@@ -756,6 +782,13 @@ public sealed class OverlayEngine : IDisposable
         if (!_isApplyingAutoProfileSwitch)
         {
             _autoSwitchFallbackProfileName = null;
+        }
+
+        // Reset any stale hover reveal state from the outgoing profile before loading the incoming profile.
+        _hoverState = HoverRevealState.Inactive;
+        lock (_eventSync)
+        {
+            _pendingHoverState = HoverRevealState.Inactive;
         }
 
         if (_isEditMode)

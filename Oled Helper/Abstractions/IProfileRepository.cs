@@ -37,6 +37,12 @@ public interface IProfileRepository
     void SaveAppConfig();
 
     /// <summary>
+    /// True when at least one profile defines <see cref="DimmingProfile.BoundProcessName"/> or
+    /// <see cref="DimmingProfile.BoundWindowTitlePattern"/>; allows skipping process/title Win32 queries when false.
+    /// </summary>
+    bool HasAnyAppProfileBindings { get; }
+
+    /// <summary>
     /// Fast zero-allocation in-memory lookup matching a foreground process/window against
     /// any profile's <see cref="DimmingProfile.BoundProcessName"/> or <see cref="DimmingProfile.BoundWindowTitlePattern"/>.
     /// Returns <c>null</c> immediately when no per-app profile bindings are configured.

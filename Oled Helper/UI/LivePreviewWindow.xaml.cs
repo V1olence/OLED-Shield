@@ -350,8 +350,12 @@ public partial class LivePreviewWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         EndLayerReorder();
+        RemoveHandler(Thumb.DragStartedEvent, new DragStartedEventHandler(OnAnyThumbDragStarted));
+        RemoveHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(OnAnyThumbDragCompleted));
         PreviewSurface.ViewportChanged -= OnPreviewViewportChanged;
         _viewModel.PreviewInvalidated -= OnPreviewInvalidated;
+        LayersItemsControl.ItemsSource = null;
+        HotkeysHelpToggle.IsChecked = false;
         PreviewSurface.Dispose();
 
         // If closed via window X without clicking Save, discard unsaved Edit Mode buffers and restore baked overlay.
@@ -361,6 +365,7 @@ public partial class LivePreviewWindow : Window
         }
 
         DataContext = null;
+        Content = null;
         base.OnClosed(e);
     }
 }

@@ -55,4 +55,31 @@ public readonly record struct PixelRect(int Left, int Top, int Right, int Bottom
             Math.Max(Right, other.Right),
             Math.Max(Bottom, other.Bottom));
     }
+
+    /// <summary>
+    /// Packs virtual-desktop coordinates in [-32768..32767] into a single 64-bit integer
+    /// for lock-free atomic reads/writes across threads via <see cref="System.Threading.Volatile"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public long PackToInt64Clamped()
+    {
+        short l = (short)Math.Clamp(Left, short.MinValue, short.MaxValue);
+        short t = (short)Math.Clamp(Top, short.MinValue, short.MaxValue);
+        short r = (short)Math.Clamp(Right, short.MinValue, short.MaxValue);
+        short b = (short)Math.Clamp(Bottom, short.MinValue, short.MaxValue);
+        return ((long)(ushort)l) |
+               ((long)(ushort)t << 16) |
+               ((long)(ushort)r << 32) |
+               ((long)(ushort)b << 48);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static PixelRect UnpackFromInt64(long packed)
+    {
+        int l = (short)(ushort)(packed & 0xFFFF);
+        int t = (short)(ushort)((packed >> 16) & 0xFFFF);
+        int r = (short)(ushort)((packed >> 32) & 0xFFFF);
+        int b = (short)(ushort)((packed >> 48) & 0xFFFF);
+        return new PixelRect(l, t, r, b);
+    }
 }

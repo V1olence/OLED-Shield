@@ -886,6 +886,7 @@ public sealed class D2DOverlayBakePipeline : IOverlayBakePipeline
             return;
         }
 
+        string tempPath = string.Empty;
         try
         {
             string fullPath = Path.GetFullPath(outputPngPath);
@@ -895,7 +896,7 @@ public sealed class D2DOverlayBakePipeline : IOverlayBakePipeline
                 Directory.CreateDirectory(dir);
             }
 
-            string tempPath = $"{fullPath}.tmp";
+            tempPath = $"{fullPath}.tmp";
             using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
             using (var wicFactory = new Vortice.WIC.IWICImagingFactory())
             using (Vortice.WIC.IWICImagingFactory2 wicFactory2 = wicFactory.QueryInterface<Vortice.WIC.IWICImagingFactory2>())
@@ -929,6 +930,10 @@ public sealed class D2DOverlayBakePipeline : IOverlayBakePipeline
         }
         catch (Exception ex)
         {
+            if (!string.IsNullOrEmpty(tempPath))
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* Best effort */ }
+            }
             warnings.Add($"Failed to save baked_overlay.png: {ex.Message}");
         }
     }
