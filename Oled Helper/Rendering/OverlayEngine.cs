@@ -7,8 +7,8 @@ namespace OledHelper.Rendering;
 
 /// <summary>
 /// Event-driven coordinator implementing the Two-State Overlay Architecture with per-folder profiles:
-/// 1) Baked Runtime State (Default): Renders 1 flattened GPU FP16 texture loaded from or saved to
-///    <c>{profileName}\baked_overlay.png</c>; 0 per-layer bitmaps in RAM/VRAM.
+/// 1) Baked Runtime State (Default): Renders 1 compact cropped DirectComposition surface loaded from or saved to
+///    <c>{profileName}\baked_overlay.png</c>; 0 per-layer bitmaps or D2D effects in RAM/VRAM, 0 idle commits.
 /// 2) Edit Mode State: Loads per-layer PNGs from <c>{profileName}\Masks\</c> into GPU workspace for positioning,
 ///    overrides, and outward feathering until <see cref="BakeAndExitEditMode"/> flattens, saves, and unloads them.
 /// </summary>
@@ -25,13 +25,31 @@ public sealed class OverlayEngine : IDisposable
     private readonly IGlobalHotkeyService _hotkeyService;
     private readonly IndependentLayerHoverController _hoverController;
 
-    // Optional Phase 3–5 extension hooks
+    // Isolated OS environment & editor extension services
     private readonly IMaskEditorService? _maskEditorService;
     private readonly IActiveWindowMonitor? _activeWindowMonitor;
     private readonly ICursorTracker? _cursorTracker;
+    private readonly IOverlayEnvironmentMonitor? _environmentMonitor;
 
+    // Pre-allocated zero-closure UI thread delegates
+    private readonly Action _applyDisplayChangeDelegate;
+    private readonly Action _applyDeviceRecreatedDelegate;
+    private readonly Action _applyForegroundDelegate;
+    private readonly Action _applyHoverDelegate;
+    private readonly object _eventSync = new();
+
+    private int _displayChangeQueued;
+    private int _deviceRecreatedQueued;
+    private int _foregroundQueued;
+    private int _hoverQueued;
+    private ForegroundWindowInfo _latestForegroundInfo;
+    private HoverRevealState _pendingHoverState = HoverRevealState.Inactive;
+
+    private MonitorDescriptor? _lastBoundMonitor;
     private DimmingProfile? _workingEditProfile;
     private HoverRevealState _hoverState = HoverRevealState.Inactive;
+    private string? _autoSwitchFallbackProfileName;
+    private bool _isApplyingAutoProfileSwitch;
     private bool _isEditMode;
     private bool _showUnbakedOnMonitor = true;
     private int _bakeGeneration;
@@ -50,7 +68,8 @@ public sealed class OverlayEngine : IDisposable
         IGlobalHotkeyService hotkeyService,
         IMaskEditorService? maskEditorService = null,
         IActiveWindowMonitor? activeWindowMonitor = null,
-        ICursorTracker? cursorTracker = null)
+        ICursorTracker? cursorTracker = null,
+        IOverlayEnvironmentMonitor? environmentMonitor = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _monitorService = monitorService ?? throw new ArgumentNullException(nameof(monitorService));
@@ -63,20 +82,34 @@ public sealed class OverlayEngine : IDisposable
         _maskEditorService = maskEditorService;
         _activeWindowMonitor = activeWindowMonitor;
         _cursorTracker = cursorTracker;
+        _environmentMonitor = environmentMonitor;
+
+        _applyDisplayChangeDelegate = ApplyCoalescedDisplayEnvironmentChange;
+        _applyDeviceRecreatedDelegate = ApplyCoalescedDeviceRecreated;
+        _applyForegroundDelegate = ApplyCoalescedForegroundWindowChange;
+        _applyHoverDelegate = ApplyCoalescedHoverStateChange;
 
         _overlayWindow.DisplayEnvironmentChanged += OnDisplayEnvironmentChanged;
         _renderer.DeviceRecreated += OnDeviceRecreated;
         _profileRepository.ActiveProfileChanged += OnActiveProfileChanged;
         _hotkeyService.HotkeyPressed += OnHotkeyPressed;
 
-        if (_activeWindowMonitor is not null)
+        if (_environmentMonitor is not null)
         {
-            _activeWindowMonitor.ForegroundWindowChanged += OnForegroundWindowChanged;
+            _environmentMonitor.ForegroundWindowChanged += OnForegroundWindowChanged;
+            _environmentMonitor.HoverStateChanged += OnHoverStateChanged;
         }
-
-        if (_cursorTracker is not null)
+        else
         {
-            _cursorTracker.HoverStateChanged += OnHoverStateChanged;
+            if (_activeWindowMonitor is not null)
+            {
+                _activeWindowMonitor.ForegroundWindowChanged += OnForegroundWindowChanged;
+            }
+
+            if (_cursorTracker is not null)
+            {
+                _cursorTracker.HoverStateChanged += OnHoverStateChanged;
+            }
         }
     }
 
@@ -108,10 +141,11 @@ public sealed class OverlayEngine : IDisposable
     {
         get
         {
-            string profileBadge = $"[{ActiveProfile.Name}]";
+            DimmingProfile active = ActiveProfile;
+            string profileBadge = $"[{active.Name}]";
             if (_isEditMode)
             {
-                int editActive = _workingEditProfile?.Layers.Count(l => l.IsEnabled && !string.IsNullOrWhiteSpace(l.PngFilePath)) ?? 0;
+                int editActive = CountEnabledLayers(_workingEditProfile?.Layers);
                 string syncNote = _showUnbakedOnMonitor ? "Live Target Monitor Sync ON" : "Target Monitor Showing Previous Bake";
                 return $"{profileBadge} EDIT MODE • {editActive} Active Layer(s) • {syncNote}";
             }
@@ -128,12 +162,12 @@ public sealed class OverlayEngine : IDisposable
 
             MonitorDescriptor mon = ActiveMonitor;
             string hdrBadge = IsHdrColorSpaceActive ? "HDR" : "SDR";
-            if (ActiveProfile.UseIndependentLayers && HasIndependentLayers)
+            if (active.UseIndependentLayers && HasIndependentLayers)
             {
                 return $"{profileBadge} Independent Layers • {mon.Width}×{mon.Height} {hdrBadge} • {IndependentLayerCount} Live Layer(s) • Hover Reveal";
             }
 
-            int bakedCount = ActiveProfile.Layers.Count(l => l.IsEnabled && !string.IsNullOrWhiteSpace(l.PngFilePath));
+            int bakedCount = CountEnabledLayers(active.Layers);
             return $"{profileBadge} Baked Runtime • {mon.Width}×{mon.Height} {hdrBadge} • {bakedCount} Layer(s) • Compact Surface";
         }
     }
@@ -143,12 +177,14 @@ public sealed class OverlayEngine : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         MonitorDescriptor monitor = _monitorService.ResolveTargetMonitor(Config.TargetMonitorDeviceName);
+        _lastBoundMonitor = monitor;
         _overlayWindow.MoveToMonitor(monitor);
         _renderer.Initialize(_overlayWindow.Handle, monitor.Width, monitor.Height);
 
         ApplyGlobalToggleHotkey(Config.ToggleOverlayHotkey);
         LoadOrBakeSavedProfile(ActiveProfile);
         SyncPresentation();
+        SyncEnvironmentMonitorsRunningState();
     }
 
     public void SaveConfigState()
@@ -176,6 +212,7 @@ public sealed class OverlayEngine : IDisposable
         Config.IsOverlayEnabled = enabled;
         _profileRepository.SaveAppConfig();
         SyncPresentation();
+        SyncEnvironmentMonitorsRunningState();
         RaiseStateChanged();
     }
 
@@ -189,7 +226,7 @@ public sealed class OverlayEngine : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        MonitorDescriptor previousMonitor = ActiveMonitor;
+        MonitorDescriptor previousMonitor = _lastBoundMonitor ?? ActiveMonitor;
         MonitorDescriptor resolvedNewMonitor = _monitorService.ResolveTargetMonitor(targetMonitorDeviceName);
 
         bool settingChanged = !string.Equals(
@@ -197,10 +234,12 @@ public sealed class OverlayEngine : IDisposable
             targetMonitorDeviceName,
             StringComparison.OrdinalIgnoreCase);
 
-        bool physicalMonitorChanged =
-            !string.Equals(previousMonitor.DeviceName, resolvedNewMonitor.DeviceName, StringComparison.OrdinalIgnoreCase) ||
+        bool physicalDimensionsChanged =
             previousMonitor.Width != resolvedNewMonitor.Width ||
-            previousMonitor.Height != resolvedNewMonitor.Height ||
+            previousMonitor.Height != resolvedNewMonitor.Height;
+
+        bool monitorLocationOrIdentityChanged =
+            !string.Equals(previousMonitor.DeviceName, resolvedNewMonitor.DeviceName, StringComparison.OrdinalIgnoreCase) ||
             previousMonitor.Left != resolvedNewMonitor.Left ||
             previousMonitor.Top != resolvedNewMonitor.Top;
 
@@ -208,10 +247,10 @@ public sealed class OverlayEngine : IDisposable
         ApplyGlobalToggleHotkey(toggleHotkey);
         _profileRepository.SaveAppConfig();
 
-        if (settingChanged || physicalMonitorChanged)
+        if (settingChanged || physicalDimensionsChanged || monitorLocationOrIdentityChanged)
         {
-            RebindTargetMonitor(targetMonitorDeviceName);
-            if (!_isEditMode)
+            RebindTargetMonitor(resolvedNewMonitor);
+            if (!_isEditMode && (physicalDimensionsChanged || !HasActiveOverlay))
             {
                 LoadOrBakeSavedProfile(ActiveProfile);
             }
@@ -221,10 +260,6 @@ public sealed class OverlayEngine : IDisposable
         RaiseStateChanged();
     }
 
-    /// <summary>
-    /// Enters Edit Mode, cloning the saved profile into an editable workspace so individual PNG layers
-    /// can be loaded, positioned, overridden, and previewed before baking.
-    /// </summary>
     public DimmingProfile EnterEditMode()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -258,10 +293,6 @@ public sealed class OverlayEngine : IDisposable
         RaiseStateChanged();
     }
 
-    /// <summary>
-    /// Triggered strictly on user input changes while in Edit Mode.
-    /// If <see cref="ShowUnbakedOnMonitor"/> is enabled, composites the unbaked workspace onto the target monitor.
-    /// </summary>
     public void NotifyEditWorkspaceChanged()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -278,12 +309,6 @@ public sealed class OverlayEngine : IDisposable
         RaiseStateChanged();
     }
 
-    /// <summary>
-    /// Executes the 3-step Bake sequence for the active profile:
-    /// 1) Imports masks into {profileName}\Masks\ and persists layer definitions to {profileName}\profile.json.
-    /// 2) Flattens all enabled layers into 1 FP16 GPU texture AND writes {profileName}\baked_overlay.png on GPU.
-    /// 3) Unloads all individual layer GPU bitmaps and Direct2D effects from RAM &amp; VRAM.
-    /// </summary>
     public bool BakeAndExitEditMode()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -309,9 +334,6 @@ public sealed class OverlayEngine : IDisposable
         return ok;
     }
 
-    /// <summary>
-    /// Discards unsaved Edit Mode changes, unloads all individual layer GPU bitmaps, and restores the previous baked overlay.
-    /// </summary>
     public void CancelEditMode()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -354,10 +376,49 @@ public sealed class OverlayEngine : IDisposable
     public string ResolveLayerPath(string storedPath) =>
         _profileRepository.ResolveLayerMaskPath(ActiveProfile.Name, storedPath);
 
+    private static int CountEnabledLayers(List<MaskRegionLayer>? layers)
+    {
+        if (layers is null) return 0;
+        int count = 0;
+        for (int i = 0; i < layers.Count; i++)
+        {
+            MaskRegionLayer l = layers[i];
+            if (l.IsEnabled && !string.IsNullOrWhiteSpace(l.PngFilePath))
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private void SyncEnvironmentMonitorsRunningState()
+    {
+        if (Config.IsOverlayEnabled && !_disposed)
+        {
+            if (_environmentMonitor is not null)
+            {
+                if (!_environmentMonitor.IsRunning) _environmentMonitor.Start();
+            }
+            else
+            {
+                if (_activeWindowMonitor is { IsRunning: false }) _activeWindowMonitor.Start();
+                if (_cursorTracker is { IsRunning: false }) _cursorTracker.Start();
+            }
+        }
+        else
+        {
+            _environmentMonitor?.Stop();
+            _activeWindowMonitor?.Stop();
+            _cursorTracker?.Stop();
+        }
+    }
+
     private void HydrateMissingLayerMetadata(DimmingProfile profile, MonitorDescriptor fallbackMonitor)
     {
-        foreach (MaskRegionLayer layer in profile.Layers)
+        List<MaskRegionLayer> layers = profile.Layers;
+        for (int i = 0; i < layers.Count; i++)
         {
+            MaskRegionLayer layer = layers[i];
             layer.ChannelMode = MaskChannelMode.AlphaChannel;
 
             if (layer.ReferenceMonitorWidth <= 0 || layer.ReferenceMonitorHeight <= 0)
@@ -393,12 +454,13 @@ public sealed class OverlayEngine : IDisposable
         MonitorDescriptor monitor = ActiveMonitor;
         HydrateMissingLayerMetadata(profile, monitor);
 
-        bool hasEnabledLayers = profile.Layers.Any(l => l.IsEnabled && !string.IsNullOrWhiteSpace(l.PngFilePath));
+        bool hasEnabledLayers = CountEnabledLayers(profile.Layers) > 0;
         string bakedPngPath = _profileRepository.GetBakedOverlayPath(profile.Name);
 
         if (!hasEnabledLayers)
         {
             _hoverController.Clear();
+            _environmentMonitor?.UpdateCursorTrackingRegion(monitor, PixelRect.Empty, 0, 0, 250);
             _renderer.ClearIndependentLayers();
             _renderer.ClearBakedOverlay();
             TryDeleteFileBestEffort(bakedPngPath);
@@ -438,6 +500,12 @@ public sealed class OverlayEngine : IDisposable
         {
             _directBakedFileLoadCount++;
             _lastBakeWarning = null;
+            _environmentMonitor?.UpdateCursorTrackingRegion(
+                monitor,
+                PixelRect.Empty,
+                profile.HoverFadeOutDelayMs,
+                profile.LinkHoverDelays ? profile.HoverFadeOutDelayMs : profile.HoverFadeInDelayMs,
+                profile.HoverFadeDurationMs);
             return true;
         }
 
@@ -451,6 +519,7 @@ public sealed class OverlayEngine : IDisposable
         string bakedPngPath = _profileRepository.GetBakedOverlayPath(profile.Name);
 
         _hoverController.Clear();
+        _environmentMonitor?.UpdateCursorTrackingRegion(monitor, PixelRect.Empty, 0, 0, 250);
         _renderer.ClearBakedOverlay();
         TryDeleteFileBestEffort(bakedPngPath);
 
@@ -459,9 +528,10 @@ public sealed class OverlayEngine : IDisposable
             _maskSource,
             path => _profileRepository.ResolveLayerMaskPath(profile.Name, path));
 
-        var trackedLayers = new List<IndependentLayerHoverController.TrackedLayer>();
-        foreach (MaskRegionLayer layer in profile.Layers)
+        var trackedLayers = new List<IndependentLayerHoverController.TrackedLayer>(profile.Layers.Count);
+        for (int i = 0; i < profile.Layers.Count; i++)
         {
+            MaskRegionLayer layer = profile.Layers[i];
             if (!layer.IsEnabled || layer.IgnoreHover || string.IsNullOrWhiteSpace(layer.PngFilePath))
             {
                 continue;
@@ -494,6 +564,8 @@ public sealed class OverlayEngine : IDisposable
                 // Ignore hit-map load error; layer warning already captured by renderer.
             }
         }
+
+        _maskSource.TrimCache();
 
         int fadeOutDelay = Math.Clamp(profile.HoverFadeOutDelayMs, 0, 5000);
         int fadeInDelay = profile.LinkHoverDelays ? fadeOutDelay : Math.Clamp(profile.HoverFadeInDelayMs, 0, 5000);
@@ -541,6 +613,7 @@ public sealed class OverlayEngine : IDisposable
         }
 
         _profileRepository.SaveProfile(profile);
+        _environmentMonitor?.UpdateCursorTrackingRegion(monitor, PixelRect.Empty, 0, 0, 250);
 
         _bakeGeneration++;
         _lastBakeWarning = warnings.Count > 0 ? string.Join(" | ", warnings) : null;
@@ -549,10 +622,7 @@ public sealed class OverlayEngine : IDisposable
 
     private void RenderUnbakedWorkspaceCore(DimmingProfile workingProfile)
     {
-        bool anyEnabledLayer = workingProfile.Layers.Any(l =>
-            l.IsEnabled && !string.IsNullOrWhiteSpace(l.PngFilePath));
-
-        if (!anyEnabledLayer)
+        if (CountEnabledLayers(workingProfile.Layers) == 0)
         {
             _renderer.SetVisible(false);
             _overlayWindow.Hide();
@@ -569,11 +639,15 @@ public sealed class OverlayEngine : IDisposable
         _lastBakeWarning = warnings.Count > 0 ? string.Join(" | ", warnings) : null;
     }
 
-    private void RebindTargetMonitor(string? targetDeviceName)
+    private void RebindTargetMonitor(MonitorDescriptor monitor)
     {
-        MonitorDescriptor monitor = _monitorService.ResolveTargetMonitor(targetDeviceName);
+        _lastBoundMonitor = monitor;
         _overlayWindow.MoveToMonitor(monitor);
         _renderer.Resize(monitor.Width, monitor.Height);
+        if (_renderer.HasIndependentLayers)
+        {
+            _hoverController.UpdateMonitorOffset(monitor);
+        }
     }
 
     private void SyncPresentation()
@@ -618,56 +692,83 @@ public sealed class OverlayEngine : IDisposable
 
     private void OnDisplayEnvironmentChanged(object? sender, EventArgs e)
     {
-        _dispatcher.BeginInvoke(() =>
+        if (Interlocked.CompareExchange(ref _displayChangeQueued, 1, 0) == 0)
         {
-            if (_disposed) return;
-            RebindTargetMonitor(Config.TargetMonitorDeviceName);
-            if (!_isEditMode)
-            {
-                LoadOrBakeSavedProfile(ActiveProfile);
-            }
-            SyncPresentation();
-            RaiseStateChanged();
-        });
+            _dispatcher.BeginInvoke(_applyDisplayChangeDelegate);
+        }
+    }
+
+    private void ApplyCoalescedDisplayEnvironmentChange()
+    {
+        Interlocked.Exchange(ref _displayChangeQueued, 0);
+        if (_disposed) return;
+
+        MonitorDescriptor? prev = _lastBoundMonitor;
+        MonitorDescriptor resolved = _monitorService.ResolveTargetMonitor(Config.TargetMonitorDeviceName);
+        bool resolutionChanged = prev is null || prev.Width != resolved.Width || prev.Height != resolved.Height;
+
+        RebindTargetMonitor(resolved);
+
+        // Reuse existing D3D11/D2D/DComp devices and only re-bake if the target monitor's physical resolution changed!
+        if (!_isEditMode && (resolutionChanged || (!HasActiveOverlay && CountEnabledLayers(ActiveProfile.Layers) > 0)))
+        {
+            LoadOrBakeSavedProfile(ActiveProfile);
+        }
+
+        SyncPresentation();
+        RaiseStateChanged();
     }
 
     private void OnDeviceRecreated(object? sender, EventArgs e)
     {
-        _dispatcher.BeginInvoke(() =>
+        if (Interlocked.CompareExchange(ref _deviceRecreatedQueued, 1, 0) == 0)
         {
-            if (_disposed) return;
-            LoadOrBakeSavedProfile(ActiveProfile);
-            SyncPresentation();
-            RaiseStateChanged();
-        });
+            _dispatcher.BeginInvoke(_applyDeviceRecreatedDelegate);
+        }
+    }
+
+    private void ApplyCoalescedDeviceRecreated()
+    {
+        Interlocked.Exchange(ref _deviceRecreatedQueued, 0);
+        if (_disposed) return;
+
+        LoadOrBakeSavedProfile(ActiveProfile);
+        SyncPresentation();
+        RaiseStateChanged();
     }
 
     private void OnActiveProfileChanged(object? sender, DimmingProfile profile)
     {
-        void ApplySwitch()
-        {
-            if (_disposed) return;
-            if (_isEditMode)
-            {
-                _workingEditProfile = null;
-                _isEditMode = false;
-                _renderer.UnloadEditWorkspace();
-            }
-
-            // NEVER change TargetMonitorDeviceName or any Application Settings when switching profiles!
-            LoadOrBakeSavedProfile(profile);
-            SyncPresentation();
-            RaiseStateChanged();
-        }
-
         if (_dispatcher.CheckAccess())
         {
-            ApplySwitch();
+            ApplyProfileSwitch(profile);
         }
         else
         {
-            _dispatcher.BeginInvoke(ApplySwitch);
+            _dispatcher.BeginInvoke(() => ApplyProfileSwitch(profile));
         }
+    }
+
+    private void ApplyProfileSwitch(DimmingProfile profile)
+    {
+        if (_disposed) return;
+
+        if (!_isApplyingAutoProfileSwitch)
+        {
+            _autoSwitchFallbackProfileName = null;
+        }
+
+        if (_isEditMode)
+        {
+            _workingEditProfile = null;
+            _isEditMode = false;
+            _renderer.UnloadEditWorkspace();
+        }
+
+        // NEVER change TargetMonitorDeviceName or any Application Settings when switching profiles!
+        LoadOrBakeSavedProfile(profile);
+        SyncPresentation();
+        RaiseStateChanged();
     }
 
     private void OnHotkeyPressed(object? sender, int hotkeyId)
@@ -680,24 +781,126 @@ public sealed class OverlayEngine : IDisposable
 
     private void OnForegroundWindowChanged(object? sender, ForegroundWindowInfo info)
     {
-        _dispatcher.BeginInvoke(() =>
+        // Fast zero-allocation synchronous execution when WinEventHook fires directly on the WPF STA thread!
+        if (_dispatcher.CheckAccess())
         {
-            if (_disposed || !IsOverlayEnabled || !HasActiveOverlay) return;
+            HandleForegroundWindowCore(info);
+            return;
+        }
+
+        lock (_eventSync)
+        {
+            _latestForegroundInfo = info;
+        }
+
+        if (Interlocked.CompareExchange(ref _foregroundQueued, 1, 0) == 0)
+        {
+            _dispatcher.BeginInvoke(_applyForegroundDelegate);
+        }
+    }
+
+    private void ApplyCoalescedForegroundWindowChange()
+    {
+        Interlocked.Exchange(ref _foregroundQueued, 0);
+        ForegroundWindowInfo info;
+        lock (_eventSync)
+        {
+            info = _latestForegroundInfo;
+        }
+        HandleForegroundWindowCore(info);
+    }
+
+    private void HandleForegroundWindowCore(ForegroundWindowInfo info)
+    {
+        if (_disposed || !IsOverlayEnabled)
+        {
+            return;
+        }
+
+        if (!_isEditMode)
+        {
+            string? matchedProfile = _profileRepository.ResolveProfileForForegroundApp(info.ProcessName, info.WindowTitle);
+            if (matchedProfile is not null)
+            {
+                if (!string.Equals(ActiveProfile.Name, matchedProfile, StringComparison.OrdinalIgnoreCase))
+                {
+                    _autoSwitchFallbackProfileName ??= ActiveProfile.Name;
+                    _isApplyingAutoProfileSwitch = true;
+                    try
+                    {
+                        _profileRepository.SetActiveProfile(matchedProfile);
+                    }
+                    finally
+                    {
+                        _isApplyingAutoProfileSwitch = false;
+                    }
+                }
+            }
+            else if (_autoSwitchFallbackProfileName is not null)
+            {
+                string fallback = _autoSwitchFallbackProfileName;
+                _autoSwitchFallbackProfileName = null;
+                if (!string.Equals(ActiveProfile.Name, fallback, StringComparison.OrdinalIgnoreCase))
+                {
+                    _isApplyingAutoProfileSwitch = true;
+                    try
+                    {
+                        _profileRepository.SetActiveProfile(fallback);
+                    }
+                    finally
+                    {
+                        _isApplyingAutoProfileSwitch = false;
+                    }
+                }
+            }
+        }
+
+        if (HasActiveOverlay && info.WindowHandle != _overlayWindow.Handle)
+        {
             _overlayWindow.EnsureTopmost();
-        });
+        }
     }
 
     private void OnHoverStateChanged(object? sender, HoverRevealState hoverState)
     {
-        _dispatcher.BeginInvoke(() =>
+        if (_dispatcher.CheckAccess())
         {
-            if (_disposed) return;
-            _hoverState = hoverState;
-            if (IsOverlayEnabled)
-            {
-                SyncPresentation();
-            }
-        });
+            ApplyHoverStateCore(hoverState);
+            return;
+        }
+
+        lock (_eventSync)
+        {
+            _pendingHoverState = hoverState;
+        }
+
+        if (Interlocked.CompareExchange(ref _hoverQueued, 1, 0) == 0)
+        {
+            _dispatcher.BeginInvoke(_applyHoverDelegate);
+        }
+    }
+
+    private void ApplyCoalescedHoverStateChange()
+    {
+        Interlocked.Exchange(ref _hoverQueued, 0);
+        HoverRevealState state;
+        lock (_eventSync)
+        {
+            state = _pendingHoverState;
+        }
+        ApplyHoverStateCore(state);
+    }
+
+    private void ApplyHoverStateCore(HoverRevealState hoverState)
+    {
+        if (_disposed) return;
+        if (_hoverState == hoverState) return;
+
+        _hoverState = hoverState;
+        if (IsOverlayEnabled)
+        {
+            SyncPresentation();
+        }
     }
 
     private static void TryDeleteFileBestEffort(string path)
@@ -731,16 +934,25 @@ public sealed class OverlayEngine : IDisposable
         _profileRepository.ActiveProfileChanged -= OnActiveProfileChanged;
         _hotkeyService.HotkeyPressed -= OnHotkeyPressed;
 
-        if (_activeWindowMonitor is not null)
+        if (_environmentMonitor is not null)
         {
-            _activeWindowMonitor.ForegroundWindowChanged -= OnForegroundWindowChanged;
-            _activeWindowMonitor.Dispose();
+            _environmentMonitor.ForegroundWindowChanged -= OnForegroundWindowChanged;
+            _environmentMonitor.HoverStateChanged -= OnHoverStateChanged;
+            _environmentMonitor.Dispose();
         }
-
-        if (_cursorTracker is not null)
+        else
         {
-            _cursorTracker.HoverStateChanged -= OnHoverStateChanged;
-            _cursorTracker.Dispose();
+            if (_activeWindowMonitor is not null)
+            {
+                _activeWindowMonitor.ForegroundWindowChanged -= OnForegroundWindowChanged;
+                _activeWindowMonitor.Dispose();
+            }
+
+            if (_cursorTracker is not null)
+            {
+                _cursorTracker.HoverStateChanged -= OnHoverStateChanged;
+                _cursorTracker.Dispose();
+            }
         }
 
         _hoverController.Dispose();

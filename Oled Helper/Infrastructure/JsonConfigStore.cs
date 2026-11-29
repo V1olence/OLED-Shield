@@ -48,7 +48,7 @@ public sealed class JsonConfigStore : IConfigStore
             try
             {
                 string json = File.ReadAllText(ConfigFilePath);
-                AppConfig config = JsonSerializer.Deserialize<AppConfig>(json, SerializerOptions) ?? new AppConfig();
+                AppConfig config = JsonSerializer.Deserialize(json, OledHelperJsonContext.Default.AppConfig) ?? new AppConfig();
                 if (string.IsNullOrWhiteSpace(config.ActiveProfileName))
                 {
                     config.ActiveProfileName = "Default";
@@ -82,7 +82,7 @@ public sealed class JsonConfigStore : IConfigStore
         Directory.CreateDirectory(RootDirectory);
 
         string tempPath = $"{ConfigFilePath}.tmp";
-        string json = JsonSerializer.Serialize(config, SerializerOptions);
+        string json = JsonSerializer.Serialize(config, OledHelperJsonContext.Default.AppConfig);
         File.WriteAllText(tempPath, json);
         File.Move(tempPath, ConfigFilePath, overwrite: true);
     }

@@ -101,7 +101,19 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(monitor);
 
+        int targetW = Math.Max(1, monitor.Width);
+        int targetH = Math.Max(1, monitor.Height);
+        MonitorDescriptor? prev = CurrentMonitor;
         CurrentMonitor = monitor;
+
+        if (prev is not null &&
+            prev.Left == monitor.Left &&
+            prev.Top == monitor.Top &&
+            Math.Max(1, prev.Width) == targetW &&
+            Math.Max(1, prev.Height) == targetH)
+        {
+            return;
+        }
 
         SET_WINDOW_POS_FLAGS flags =
             SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE |
@@ -112,14 +124,19 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow
             HWND.HWND_TOPMOST,
             monitor.Left,
             monitor.Top,
-            Math.Max(1, monitor.Width),
-            Math.Max(1, monitor.Height),
+            targetW,
+            targetH,
             flags);
     }
 
     public void ShowNoActivate()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_isVisible)
+        {
+            return;
+        }
+
         PInvoke.ShowWindow(_hwnd, SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE);
         EnsureTopmost();
         _isVisible = true;
@@ -128,6 +145,11 @@ public sealed unsafe class Win32OverlayWindow : IOverlayWindow
     public void Hide()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_isVisible)
+        {
+            return;
+        }
+
         PInvoke.ShowWindow(_hwnd, SHOW_WINDOW_CMD.SW_HIDE);
         _isVisible = false;
     }

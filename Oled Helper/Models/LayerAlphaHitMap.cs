@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace OledHelper.Models;
 
 /// <summary>
@@ -33,14 +35,21 @@ public sealed class LayerAlphaHitMap
     public int GridWidth { get; }
     public int GridHeight { get; }
 
+    public PixelRect MonitorBounds
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => new(MonitorOffsetX, MonitorOffsetY, MonitorOffsetX + ScaledWidthPx, MonitorOffsetY + ScaledHeightPx);
+    }
+
     /// <summary>
     /// Returns true if the monitor-local physical pixel coordinate falls on an opaque/semi-opaque mask pixel.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool ContainsMonitorPoint(int monitorLocalX, int monitorLocalY, byte alphaThreshold = 12)
     {
         int relX = monitorLocalX - MonitorOffsetX;
         int relY = monitorLocalY - MonitorOffsetY;
-        if (relX < 0 || relY < 0 || relX >= ScaledWidthPx || relY >= ScaledHeightPx)
+        if ((uint)relX >= (uint)ScaledWidthPx || (uint)relY >= (uint)ScaledHeightPx)
         {
             return false;
         }

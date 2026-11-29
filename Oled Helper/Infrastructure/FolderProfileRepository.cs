@@ -27,10 +27,16 @@ public sealed class FolderProfileRepository : IProfileRepository
         MasksFolderName
     };
 
+    private readonly record struct AppProfileBindingRule(
+        string ProfileName,
+        string? BoundProcessName,
+        string? BoundWindowTitlePattern);
+
     private readonly IConfigStore _configStore;
     private readonly AppConfig _config;
     private readonly object _sync = new();
     private DimmingProfile _activeProfile;
+    private volatile AppProfileBindingRule[] _appBindingRules = [];
 
     public FolderProfileRepository(IConfigStore configStore, AppConfig? loadedConfig = null)
     {
@@ -39,6 +45,7 @@ public sealed class FolderProfileRepository : IProfileRepository
 
         MigrateLegacyConfigIfNeeded();
         _activeProfile = EnsureActiveProfileLoaded();
+        RebuildAppBindingRulesCore();
     }
 
     public event EventHandler<DimmingProfile>? ActiveProfileChanged;
@@ -323,6 +330,7 @@ public sealed class FolderProfileRepository : IProfileRepository
             _activeProfile = created;
             _config.ActiveProfileName = cleanName;
             _configStore.Save(_config);
+            RebuildAppBindingRulesCore();
         }
 
         ProfilesChanged?.Invoke(this, EventArgs.Empty);
@@ -376,6 +384,8 @@ public sealed class FolderProfileRepository : IProfileRepository
                 _config.ActiveProfileName = cleanNewName;
                 _configStore.Save(_config);
             }
+
+            RebuildAppBindingRulesCore();
         }
 
         ProfilesChanged?.Invoke(this, EventArgs.Empty);
@@ -426,6 +436,8 @@ public sealed class FolderProfileRepository : IProfileRepository
                 _config.ActiveProfileName = switchedActive.Name;
                 _configStore.Save(_config);
             }
+
+            RebuildAppBindingRulesCore();
         }
 
         ProfilesChanged?.Invoke(this, EventArgs.Empty);
@@ -482,6 +494,7 @@ public sealed class FolderProfileRepository : IProfileRepository
             {
                 _activeProfile = profile;
             }
+            RebuildAppBindingRulesCore();
         }
     }
 
@@ -495,6 +508,54 @@ public sealed class FolderProfileRepository : IProfileRepository
             _config.PreviewBackgroundImagePath = null;
             _configStore.Save(_config);
         }
+    }
+
+    public string? ResolveProfileForForegroundApp(string processName, string windowTitle)
+    {
+        AppProfileBindingRule[] rules = _appBindingRules;
+        if (rules.Length == 0)
+        {
+            return null;
+        }
+
+        for (int i = 0; i < rules.Length; i++)
+        {
+            ref readonly AppProfileBindingRule rule = ref rules[i];
+            bool procMatched = true;
+            if (!string.IsNullOrEmpty(rule.BoundProcessName))
+            {
+                if (string.IsNullOrEmpty(processName))
+                {
+                    continue;
+                }
+
+                ReadOnlySpan<char> expectedProc = rule.BoundProcessName.AsSpan();
+                if (expectedProc.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    expectedProc = expectedProc[..^4];
+                }
+
+                procMatched = expectedProc.Equals(processName.AsSpan(), StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (!procMatched)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(rule.BoundWindowTitlePattern))
+            {
+                if (string.IsNullOrEmpty(windowTitle) ||
+                    !windowTitle.Contains(rule.BoundWindowTitlePattern, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+            }
+
+            return rule.ProfileName;
+        }
+
+        return null;
     }
 
     private void MigrateLegacyConfigIfNeeded()
@@ -653,7 +714,7 @@ public sealed class FolderProfileRepository : IProfileRepository
         try
         {
             string json = File.ReadAllText(jsonPath);
-            DimmingProfile profile = JsonSerializer.Deserialize<DimmingProfile>(json, JsonConfigStore.SerializerOptions)
+            DimmingProfile profile = JsonSerializer.Deserialize(json, OledHelperJsonContext.Default.DimmingProfile)
                 ?? new DimmingProfile { Name = profileName };
 
             profile.Name = profileName;
@@ -696,9 +757,67 @@ public sealed class FolderProfileRepository : IProfileRepository
 
         string jsonPath = GetProfileConfigPath(cleanName);
         string tempPath = $"{jsonPath}.tmp";
-        string json = JsonSerializer.Serialize(profile, JsonConfigStore.SerializerOptions);
+        string json = JsonSerializer.Serialize(profile, OledHelperJsonContext.Default.DimmingProfile);
         File.WriteAllText(tempPath, json);
         File.Move(tempPath, jsonPath, overwrite: true);
+    }
+
+    private void RebuildAppBindingRulesCore()
+    {
+        List<string> names = DiscoverProfileNamesCore();
+        List<AppProfileBindingRule>? rules = null;
+
+        for (int i = 0; i < names.Count; i++)
+        {
+            string name = names[i];
+            if (string.Equals(_activeProfile?.Name, name, StringComparison.OrdinalIgnoreCase) && _activeProfile is not null)
+            {
+                string? proc = _activeProfile.BoundProcessName?.Trim();
+                string? title = _activeProfile.BoundWindowTitlePattern?.Trim();
+                if (!string.IsNullOrEmpty(proc) || !string.IsNullOrEmpty(title))
+                {
+                    rules ??= [];
+                    rules.Add(new AppProfileBindingRule(_activeProfile.Name, proc, title));
+                }
+                continue;
+            }
+
+            string jsonPath = GetProfileConfigPath(name);
+            if (!File.Exists(jsonPath))
+            {
+                continue;
+            }
+
+            try
+            {
+                string raw = File.ReadAllText(jsonPath);
+                // Fast substring guard avoids deserializing profiles that have no per-app binding fields.
+                if (!raw.Contains("bound", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                DimmingProfile? parsed = JsonSerializer.Deserialize(raw, OledHelperJsonContext.Default.DimmingProfile);
+                if (parsed is null)
+                {
+                    continue;
+                }
+
+                string? proc = parsed.BoundProcessName?.Trim();
+                string? title = parsed.BoundWindowTitlePattern?.Trim();
+                if (!string.IsNullOrEmpty(proc) || !string.IsNullOrEmpty(title))
+                {
+                    rules ??= [];
+                    rules.Add(new AppProfileBindingRule(name, proc, title));
+                }
+            }
+            catch
+            {
+                // Ignore malformed non-active profile during rule scan
+            }
+        }
+
+        _appBindingRules = rules is { Count: > 0 } ? rules.ToArray() : [];
     }
 
     private static string SanitizeFolderNameFallback(string raw)

@@ -10,13 +10,15 @@ namespace OledHelper.Infrastructure;
 
 /// <summary>
 /// Enumerates physical display monitors and their exact virtual-desktop pixel coordinates
-/// under Per-Monitor V2 DPI awareness using CsWin32 bindings.
+/// under Per-Monitor V2 DPI awareness using CsWin32 bindings without LINQ/closure allocations.
 /// </summary>
 public sealed unsafe class DisplayMonitorService : IDisplayMonitorService
 {
+    private static readonly Comparison<MonitorDescriptor> MonitorSortComparison = CompareMonitors;
+
     public IReadOnlyList<MonitorDescriptor> GetMonitors()
     {
-        var results = new List<MonitorDescriptor>();
+        var results = new List<MonitorDescriptor>(4);
         GCHandle listHandle = GCHandle.Alloc(results);
 
         try
@@ -44,12 +46,15 @@ public sealed unsafe class DisplayMonitorService : IDisplayMonitorService
                 IsPrimary: true,
                 DpiX: 96,
                 DpiY: 96));
+            return results;
         }
 
-        return results
-            .OrderByDescending(m => m.IsPrimary)
-            .ThenBy(m => m.DeviceName, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        if (results.Count > 1)
+        {
+            results.Sort(MonitorSortComparison);
+        }
+
+        return results;
     }
 
     public MonitorDescriptor ResolveTargetMonitor(string? preferredDeviceName)
@@ -58,15 +63,32 @@ public sealed unsafe class DisplayMonitorService : IDisplayMonitorService
 
         if (!string.IsNullOrWhiteSpace(preferredDeviceName))
         {
-            MonitorDescriptor? match = monitors.FirstOrDefault(m =>
-                string.Equals(m.DeviceName, preferredDeviceName, StringComparison.OrdinalIgnoreCase));
-            if (match is not null)
+            for (int i = 0; i < monitors.Count; i++)
             {
-                return match;
+                if (string.Equals(monitors[i].DeviceName, preferredDeviceName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return monitors[i];
+                }
             }
         }
 
-        return monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors[0];
+        for (int i = 0; i < monitors.Count; i++)
+        {
+            if (monitors[i].IsPrimary)
+            {
+                return monitors[i];
+            }
+        }
+
+        return monitors[0];
+    }
+
+    private static int CompareMonitors(MonitorDescriptor a, MonitorDescriptor b)
+    {
+        int primaryCmp = b.IsPrimary.CompareTo(a.IsPrimary);
+        return primaryCmp != 0
+            ? primaryCmp
+            : StringComparer.OrdinalIgnoreCase.Compare(a.DeviceName, b.DeviceName);
     }
 
     private static BOOL EnumMonitorsCallback(HMONITOR hMonitor, HDC hdcMonitor, RECT* lprcMonitor, LPARAM dwData)

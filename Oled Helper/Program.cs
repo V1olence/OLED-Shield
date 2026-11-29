@@ -223,7 +223,8 @@ public static class Program
                 (uint)(WINDOW_EX_STYLE.WS_EX_TOPMOST |
                        WINDOW_EX_STYLE.WS_EX_TRANSPARENT |
                        WINDOW_EX_STYLE.WS_EX_LAYERED |
-                       WINDOW_EX_STYLE.WS_EX_NOACTIVATE);
+                       WINDOW_EX_STYLE.WS_EX_NOACTIVATE |
+                       WINDOW_EX_STYLE.WS_EX_TOOLWINDOW);
 
             if ((exStyle & requiredMask) != requiredMask)
             {
@@ -710,6 +711,63 @@ public static class Program
                 throw new InvalidOperationException("Moving cursor away from layer did not reverse fade-in after FadeInDelayMs.");
             }
             Console.WriteLine($"[PASS] Independent Layers & Native DComp Hover Reveal: {engine.IndependentLayerCount} visuals, hidden-cursor filter, IgnoreHover, linked/unlinked delays & mid-fade reversal ({midOpacity:F2}) verified.");
+
+            // 11. Verify Zero-Allocation Hot Paths (Cursor Hit-Test & Per-App Profile Lookup) + WinEventHook + Zero-Commit Static Baked Idle
+            defaultProfile = repo.GetActive();
+            defaultProfile.BoundProcessName = "cyberpunk2077.exe";
+            repo.SaveProfile(defaultProfile);
+            if (!string.Equals(repo.ResolveProfileForForegroundApp("cyberpunk2077", "Cyberpunk 2077"), "Default", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("Per-app profile rule cache failed to resolve BoundProcessName.");
+            }
+
+            // Warm up JIT once before measuring thread allocations
+            engine.HoverController.EvaluateAtCursor(isCursorVisible: true, screenX: 100, screenY: 500, tMid + ticks205ms + 1000);
+            _ = repo.ResolveProfileForForegroundApp("explorer", "Desktop");
+            _ = repo.ResolveProfileForForegroundApp("cyberpunk2077", "Cyberpunk 2077");
+
+            long allocBeforeHotPath = GC.GetAllocatedBytesForCurrentThread();
+            for (int iter = 0; iter < 1000; iter++)
+            {
+                engine.HoverController.EvaluateAtCursor(isCursorVisible: true, screenX: 200 + (iter & 31), screenY: 500, tMid + ticks205ms + 2000 + iter);
+                _ = repo.ResolveProfileForForegroundApp("cyberpunk2077", "Cyberpunk 2077");
+                _ = repo.ResolveProfileForForegroundApp("explorer", "Desktop");
+            }
+            long allocDeltaHotPath = GC.GetAllocatedBytesForCurrentThread() - allocBeforeHotPath;
+            if (allocDeltaHotPath != 0)
+            {
+                throw new InvalidOperationException($"Expected 0 bytes allocated across 1,000 hot-path cursor & app-lookup iterations, got {allocDeltaHotPath} bytes.");
+            }
+
+            defaultProfile.BoundProcessName = null;
+            repo.SaveProfile(defaultProfile);
+
+            using (var winEventMonitor = new WinEventActiveWindowMonitor(Dispatcher.CurrentDispatcher))
+            {
+                winEventMonitor.Start();
+                if (!winEventMonitor.IsRunning)
+                {
+                    throw new InvalidOperationException("WinEventActiveWindowMonitor failed to install SetWinEventHook.");
+                }
+                winEventMonitor.Stop();
+            }
+
+            // Switch back to Baked Mode and verify 100 static RenderBaked calls issue 0 redundant IDCompositionDevice.Commit() calls
+            vm.EnterEditModeCommand.Execute(null);
+            vm.EditUseIndependentLayers = false;
+            vm.BakeOverlayCommand.Execute(null);
+
+            int commitsBeforeIdleLoop = renderer.CompositionCommitCount;
+            for (int iter = 0; iter < 100; iter++)
+            {
+                renderer.RenderBaked(HoverRevealState.Inactive);
+            }
+            if (renderer.CompositionCommitCount != commitsBeforeIdleLoop)
+            {
+                throw new InvalidOperationException(
+                    $"Expected 0 DirectComposition commits during static Baked idle, got {renderer.CompositionCommitCount - commitsBeforeIdleLoop}.");
+            }
+            Console.WriteLine("[PASS] Zero-Allocation Hot Paths (0 B / 1,000 checks) & Zero-Commit Static Baked Idle (0 redundant DComp commits) verified.");
 
             settingsWin.Close();
             Console.WriteLine($"[PASS] Full Multi-Profile & Two-State Pipeline Verified (scRGB Active = {engine.IsHdrColorSpaceActive}).");

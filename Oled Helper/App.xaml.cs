@@ -36,6 +36,8 @@ public partial class App : Application
         var hotkeyService = new GlobalHotkeyService();
         var overlayWindow = new Win32OverlayWindow(targetMonitor);
         var renderer = new DCompOverlayRenderer();
+        var activeWindowMonitor = new WinEventActiveWindowMonitor(Dispatcher);
+        var environmentMonitor = new OverlayEnvironmentMonitor(activeWindowMonitor);
 
         _overlayEngine = new OverlayEngine(
             Dispatcher,
@@ -44,7 +46,8 @@ public partial class App : Application
             _profileRepository,
             overlayWindow,
             renderer,
-            hotkeyService);
+            hotkeyService,
+            environmentMonitor: environmentMonitor);
 
         _overlayEngine.Initialize();
 

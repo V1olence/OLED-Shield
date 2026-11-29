@@ -22,6 +22,23 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
     private bool _isSelected;
     private bool _isSettingsExpanded = true;
 
+    private RelayCommand? _toggleLockCommand;
+    private RelayCommand? _deleteLayerCommand;
+    private RelayCommand? _toggleSettingsExpandedCommand;
+    private RelayCommand? _toggleDimmingModeCommand;
+    private RelayCommand? _toggleFeatherSizeModeCommand;
+    private RelayCommand? _toggleFeatherStrengthModeCommand;
+    private RelayCommand? _stepOffsetXUpCommand;
+    private RelayCommand? _stepOffsetXDownCommand;
+    private RelayCommand? _stepOffsetYUpCommand;
+    private RelayCommand? _stepOffsetYDownCommand;
+    private RelayCommand? _stepDimmingUpCommand;
+    private RelayCommand? _stepDimmingDownCommand;
+    private RelayCommand? _stepFeatherSizeUpCommand;
+    private RelayCommand? _stepFeatherSizeDownCommand;
+    private RelayCommand? _stepFeatherStrengthUpCommand;
+    private RelayCommand? _stepFeatherStrengthDownCommand;
+
     public LayerItemViewModel(
         MaskRegionLayer model,
         Func<double> getGlobalDimming,
@@ -39,26 +56,6 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
         _getActiveMonitorSize = getActiveMonitorSize ?? throw new ArgumentNullException(nameof(getActiveMonitorSize));
         _onModified = onModified ?? throw new ArgumentNullException(nameof(onModified));
         _onDeleteRequested = onDeleteRequested;
-
-        ToggleLockCommand = new RelayCommand(() => IsLocked = !IsLocked);
-        DeleteLayerCommand = new RelayCommand(() => _onDeleteRequested?.Invoke(this), () => IsUnlocked);
-        ToggleSettingsExpandedCommand = new RelayCommand(() => IsSettingsExpanded = !IsSettingsExpanded);
-
-        ToggleDimmingModeCommand = new RelayCommand(() => { if (IsUnlocked) OverrideDimming = !OverrideDimming; }, () => IsUnlocked);
-        ToggleFeatherSizeModeCommand = new RelayCommand(() => { if (IsUnlocked) OverrideFeatherSize = !OverrideFeatherSize; }, () => IsUnlocked);
-        ToggleFeatherStrengthModeCommand = new RelayCommand(() => { if (IsUnlocked) OverrideFeatherStrength = !OverrideFeatherStrength; }, () => IsUnlocked);
-
-        StepOffsetXUpCommand = new RelayCommand(() => { if (IsUnlocked) OffsetX += 1; }, () => IsUnlocked);
-        StepOffsetXDownCommand = new RelayCommand(() => { if (IsUnlocked) OffsetX -= 1; }, () => IsUnlocked);
-        StepOffsetYUpCommand = new RelayCommand(() => { if (IsUnlocked) OffsetY += 1; }, () => IsUnlocked);
-        StepOffsetYDownCommand = new RelayCommand(() => { if (IsUnlocked) OffsetY -= 1; }, () => IsUnlocked);
-
-        StepDimmingUpCommand = new RelayCommand(() => { if (IsUnlocked) DisplayDimmingPercent += 1; }, () => IsUnlocked);
-        StepDimmingDownCommand = new RelayCommand(() => { if (IsUnlocked) DisplayDimmingPercent -= 1; }, () => IsUnlocked);
-        StepFeatherSizeUpCommand = new RelayCommand(() => { if (IsUnlocked) DisplayFeatherSizePx += 1; }, () => IsUnlocked);
-        StepFeatherSizeDownCommand = new RelayCommand(() => { if (IsUnlocked) DisplayFeatherSizePx -= 1; }, () => IsUnlocked);
-        StepFeatherStrengthUpCommand = new RelayCommand(() => { if (IsUnlocked) DisplayFeatherStrengthPercent += 1; }, () => IsUnlocked);
-        StepFeatherStrengthDownCommand = new RelayCommand(() => { if (IsUnlocked) DisplayFeatherStrengthPercent -= 1; }, () => IsUnlocked);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -66,25 +63,25 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
     public MaskRegionLayer Model => _model;
     public Guid Id => _model.Id;
 
-    public RelayCommand ToggleLockCommand { get; }
-    public RelayCommand DeleteLayerCommand { get; }
-    public RelayCommand ToggleSettingsExpandedCommand { get; }
+    public RelayCommand ToggleLockCommand => _toggleLockCommand ??= new RelayCommand(() => IsLocked = !IsLocked);
+    public RelayCommand DeleteLayerCommand => _deleteLayerCommand ??= new RelayCommand(() => _onDeleteRequested?.Invoke(this), () => IsUnlocked);
+    public RelayCommand ToggleSettingsExpandedCommand => _toggleSettingsExpandedCommand ??= new RelayCommand(() => IsSettingsExpanded = !IsSettingsExpanded);
 
-    public RelayCommand ToggleDimmingModeCommand { get; }
-    public RelayCommand ToggleFeatherSizeModeCommand { get; }
-    public RelayCommand ToggleFeatherStrengthModeCommand { get; }
+    public RelayCommand ToggleDimmingModeCommand => _toggleDimmingModeCommand ??= new RelayCommand(() => { if (IsUnlocked) OverrideDimming = !OverrideDimming; }, () => IsUnlocked);
+    public RelayCommand ToggleFeatherSizeModeCommand => _toggleFeatherSizeModeCommand ??= new RelayCommand(() => { if (IsUnlocked) OverrideFeatherSize = !OverrideFeatherSize; }, () => IsUnlocked);
+    public RelayCommand ToggleFeatherStrengthModeCommand => _toggleFeatherStrengthModeCommand ??= new RelayCommand(() => { if (IsUnlocked) OverrideFeatherStrength = !OverrideFeatherStrength; }, () => IsUnlocked);
 
-    public RelayCommand StepOffsetXUpCommand { get; }
-    public RelayCommand StepOffsetXDownCommand { get; }
-    public RelayCommand StepOffsetYUpCommand { get; }
-    public RelayCommand StepOffsetYDownCommand { get; }
+    public RelayCommand StepOffsetXUpCommand => _stepOffsetXUpCommand ??= new RelayCommand(() => { if (IsUnlocked) OffsetX += 1; }, () => IsUnlocked);
+    public RelayCommand StepOffsetXDownCommand => _stepOffsetXDownCommand ??= new RelayCommand(() => { if (IsUnlocked) OffsetX -= 1; }, () => IsUnlocked);
+    public RelayCommand StepOffsetYUpCommand => _stepOffsetYUpCommand ??= new RelayCommand(() => { if (IsUnlocked) OffsetY += 1; }, () => IsUnlocked);
+    public RelayCommand StepOffsetYDownCommand => _stepOffsetYDownCommand ??= new RelayCommand(() => { if (IsUnlocked) OffsetY -= 1; }, () => IsUnlocked);
 
-    public RelayCommand StepDimmingUpCommand { get; }
-    public RelayCommand StepDimmingDownCommand { get; }
-    public RelayCommand StepFeatherSizeUpCommand { get; }
-    public RelayCommand StepFeatherSizeDownCommand { get; }
-    public RelayCommand StepFeatherStrengthUpCommand { get; }
-    public RelayCommand StepFeatherStrengthDownCommand { get; }
+    public RelayCommand StepDimmingUpCommand => _stepDimmingUpCommand ??= new RelayCommand(() => { if (IsUnlocked) DisplayDimmingPercent += 1; }, () => IsUnlocked);
+    public RelayCommand StepDimmingDownCommand => _stepDimmingDownCommand ??= new RelayCommand(() => { if (IsUnlocked) DisplayDimmingPercent -= 1; }, () => IsUnlocked);
+    public RelayCommand StepFeatherSizeUpCommand => _stepFeatherSizeUpCommand ??= new RelayCommand(() => { if (IsUnlocked) DisplayFeatherSizePx += 1; }, () => IsUnlocked);
+    public RelayCommand StepFeatherSizeDownCommand => _stepFeatherSizeDownCommand ??= new RelayCommand(() => { if (IsUnlocked) DisplayFeatherSizePx -= 1; }, () => IsUnlocked);
+    public RelayCommand StepFeatherStrengthUpCommand => _stepFeatherStrengthUpCommand ??= new RelayCommand(() => { if (IsUnlocked) DisplayFeatherStrengthPercent += 1; }, () => IsUnlocked);
+    public RelayCommand StepFeatherStrengthDownCommand => _stepFeatherStrengthDownCommand ??= new RelayCommand(() => { if (IsUnlocked) DisplayFeatherStrengthPercent -= 1; }, () => IsUnlocked);
 
     public bool IsSelected
     {
@@ -479,20 +476,20 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged
 
     private void RaiseLockDependentCommands()
     {
-        DeleteLayerCommand.RaiseCanExecuteChanged();
-        ToggleDimmingModeCommand.RaiseCanExecuteChanged();
-        ToggleFeatherSizeModeCommand.RaiseCanExecuteChanged();
-        ToggleFeatherStrengthModeCommand.RaiseCanExecuteChanged();
-        StepOffsetXUpCommand.RaiseCanExecuteChanged();
-        StepOffsetXDownCommand.RaiseCanExecuteChanged();
-        StepOffsetYUpCommand.RaiseCanExecuteChanged();
-        StepOffsetYDownCommand.RaiseCanExecuteChanged();
-        StepDimmingUpCommand.RaiseCanExecuteChanged();
-        StepDimmingDownCommand.RaiseCanExecuteChanged();
-        StepFeatherSizeUpCommand.RaiseCanExecuteChanged();
-        StepFeatherSizeDownCommand.RaiseCanExecuteChanged();
-        StepFeatherStrengthUpCommand.RaiseCanExecuteChanged();
-        StepFeatherStrengthDownCommand.RaiseCanExecuteChanged();
+        _deleteLayerCommand?.RaiseCanExecuteChanged();
+        _toggleDimmingModeCommand?.RaiseCanExecuteChanged();
+        _toggleFeatherSizeModeCommand?.RaiseCanExecuteChanged();
+        _toggleFeatherStrengthModeCommand?.RaiseCanExecuteChanged();
+        _stepOffsetXUpCommand?.RaiseCanExecuteChanged();
+        _stepOffsetXDownCommand?.RaiseCanExecuteChanged();
+        _stepOffsetYUpCommand?.RaiseCanExecuteChanged();
+        _stepOffsetYDownCommand?.RaiseCanExecuteChanged();
+        _stepDimmingUpCommand?.RaiseCanExecuteChanged();
+        _stepDimmingDownCommand?.RaiseCanExecuteChanged();
+        _stepFeatherSizeUpCommand?.RaiseCanExecuteChanged();
+        _stepFeatherSizeDownCommand?.RaiseCanExecuteChanged();
+        _stepFeatherStrengthUpCommand?.RaiseCanExecuteChanged();
+        _stepFeatherStrengthDownCommand?.RaiseCanExecuteChanged();
     }
 
     private void NotifyDimmingProperties()

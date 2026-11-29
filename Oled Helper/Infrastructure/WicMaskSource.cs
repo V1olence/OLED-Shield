@@ -12,11 +12,19 @@ namespace OledHelper.Infrastructure;
 
 /// <summary>
 /// Decodes PNG/image files via WIC directly from non-locking <see cref="FileStream"/>s into GPU
-/// <see cref="ID2D1Bitmap1"/> textures with zero Large Object Heap (LOH) allocations and zero file locking.
+/// <see cref="ID2D1Bitmap1"/> textures with zero Large Object Heap (LOH) allocations, zero file locking,
+/// and a lazily reused <see cref="IWICImagingFactory"/> instance.
 /// </summary>
 public sealed class WicMaskSource : IMaskSource
 {
+    private IWICImagingFactory? _wicFactory;
     private bool _disposed;
+
+    private IWICImagingFactory GetFactory()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _wicFactory ??= new IWICImagingFactory();
+    }
 
     public MaskImageInfo InspectImage(string filePath)
     {
@@ -29,6 +37,8 @@ public sealed class WicMaskSource : IMaskSource
             throw new FileNotFoundException($"Mask image file was not found: '{fullPath}'.", fullPath);
         }
 
+        IWICImagingFactory wicFactory = GetFactory();
+
         // CacheOnDemand reads only the PNG header metadata without loading image bytes into RAM.
         using var stream = new FileStream(
             fullPath,
@@ -36,7 +46,6 @@ public sealed class WicMaskSource : IMaskSource
             FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete,
             bufferSize: 4096);
-        using var wicFactory = new IWICImagingFactory();
         using IWICBitmapDecoder decoder = wicFactory.CreateDecoderFromStream(stream, DecodeOptions.CacheOnDemand);
         using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
 
@@ -66,13 +75,14 @@ public sealed class WicMaskSource : IMaskSource
             throw new FileNotFoundException($"Mask image file was not found: '{fullPath}'.", fullPath);
         }
 
+        IWICImagingFactory wicFactory = GetFactory();
+
         using var stream = new FileStream(
             fullPath,
             FileMode.Open,
             FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete,
             bufferSize: 16384);
-        using var wicFactory = new IWICImagingFactory();
         using IWICBitmapDecoder decoder = wicFactory.CreateDecoderFromStream(stream, DecodeOptions.CacheOnDemand);
         using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
 
@@ -86,23 +96,51 @@ public sealed class WicMaskSource : IMaskSource
         bool hasAlpha = SupportsAlphaChannel(wicFactory, frame);
         imageInfo = new MaskImageInfo(fullPath, width, height, hasAlpha);
 
-        using IWICFormatConverter converter = wicFactory.CreateFormatConverter();
-        converter.Initialize(
-            frame,
-            PixelFormat.Format32bppPBGRA,
-            BitmapDitherType.None,
-            null,
-            0.0,
-            BitmapPaletteType.Custom);
+        return DecodeFrameToGpuBitmap(wicFactory, d2dContext, frame);
+    }
 
-        var bitmapProps = new BitmapProperties1(
-            new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
-            96f,
-            96f,
-            BitmapOptions.None);
+    public ID2D1Bitmap1? TryLoadGpuBitmapWithExpectedSize(
+        ID2D1DeviceContext d2dContext,
+        string filePath,
+        int expectedWidth,
+        int expectedHeight,
+        out MaskImageInfo imageInfo)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(d2dContext);
+        imageInfo = default;
 
-        // Streams straight from FileStream -> WIC -> GPU texture; FileStream closes immediately upon return.
-        return d2dContext.CreateBitmapFromWicBitmap(converter, bitmapProps);
+        if (string.IsNullOrWhiteSpace(filePath) || expectedWidth <= 0 || expectedHeight <= 0)
+        {
+            return null;
+        }
+
+        string fullPath = Path.GetFullPath(filePath);
+        if (!File.Exists(fullPath))
+        {
+            return null;
+        }
+
+        IWICImagingFactory wicFactory = GetFactory();
+
+        using var stream = new FileStream(
+            fullPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: 16384);
+        using IWICBitmapDecoder decoder = wicFactory.CreateDecoderFromStream(stream, DecodeOptions.CacheOnDemand);
+        using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
+
+        int width = (int)frame.Size.Width;
+        int height = (int)frame.Size.Height;
+        if (width != expectedWidth || height != expectedHeight)
+        {
+            return null;
+        }
+
+        imageInfo = new MaskImageInfo(fullPath, width, height, HasAlphaChannel: true);
+        return DecodeFrameToGpuBitmap(wicFactory, d2dContext, frame);
     }
 
     public LayerAlphaHitMap BuildAlphaHitMap(
@@ -122,13 +160,14 @@ public sealed class WicMaskSource : IMaskSource
             throw new FileNotFoundException($"Mask image file was not found: '{fullPath}'.", fullPath);
         }
 
+        IWICImagingFactory wicFactory = GetFactory();
+
         using var stream = new FileStream(
             fullPath,
             FileMode.Open,
             FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete,
             bufferSize: 8192);
-        using var wicFactory = new IWICImagingFactory();
         using IWICBitmapDecoder decoder = wicFactory.CreateDecoderFromStream(stream, DecodeOptions.CacheOnDemand);
         using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
 
@@ -157,12 +196,14 @@ public sealed class WicMaskSource : IMaskSource
         byte[] rentedBgra = ArrayPool<byte>.Shared.Rent(byteLen);
         try
         {
-            converter.CopyPixels((uint)stride, rentedBgra.AsSpan(0, byteLen));
+            Span<byte> bgraSpan = rentedBgra.AsSpan(0, byteLen);
+            converter.CopyPixels((uint)stride, bgraSpan);
 
-            byte[] alphaGrid = new byte[gridW * gridH];
-            for (int i = 0; i < alphaGrid.Length; i++)
+            int cellCount = gridW * gridH;
+            byte[] alphaGrid = GC.AllocateUninitializedArray<byte>(cellCount);
+            for (int i = 0; i < cellCount; i++)
             {
-                alphaGrid[i] = rentedBgra[(i * 4) + 3];
+                alphaGrid[i] = bgraSpan[(i * 4) + 3];
             }
 
             return new LayerAlphaHitMap(
@@ -178,6 +219,41 @@ public sealed class WicMaskSource : IMaskSource
         {
             ArrayPool<byte>.Shared.Return(rentedBgra);
         }
+    }
+
+    /// <summary>
+    /// Releases the cached WIC factory when entering long-lived idle Baked Mode if desired;
+    /// automatically recreated on next use.
+    /// </summary>
+    public void TrimCache()
+    {
+        IWICImagingFactory? factory = _wicFactory;
+        _wicFactory = null;
+        factory?.Dispose();
+    }
+
+    private static ID2D1Bitmap1 DecodeFrameToGpuBitmap(
+        IWICImagingFactory wicFactory,
+        ID2D1DeviceContext d2dContext,
+        IWICBitmapFrameDecode frame)
+    {
+        using IWICFormatConverter converter = wicFactory.CreateFormatConverter();
+        converter.Initialize(
+            frame,
+            PixelFormat.Format32bppPBGRA,
+            BitmapDitherType.None,
+            null,
+            0.0,
+            BitmapPaletteType.Custom);
+
+        var bitmapProps = new BitmapProperties1(
+            new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+            96f,
+            96f,
+            BitmapOptions.None);
+
+        // Streams straight from FileStream -> WIC -> GPU texture; FileStream closes immediately upon return.
+        return d2dContext.CreateBitmapFromWicBitmap(converter, bitmapProps);
     }
 
     private static bool SupportsAlphaChannel(IWICImagingFactory wicFactory, IWICBitmapFrameDecode frame)
@@ -236,6 +312,12 @@ public sealed class WicMaskSource : IMaskSource
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
+        TrimCache();
     }
 }

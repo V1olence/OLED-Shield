@@ -35,4 +35,11 @@ public interface IProfileRepository
 
     void SaveProfile(DimmingProfile profile);
     void SaveAppConfig();
+
+    /// <summary>
+    /// Fast zero-allocation in-memory lookup matching a foreground process/window against
+    /// any profile's <see cref="DimmingProfile.BoundProcessName"/> or <see cref="DimmingProfile.BoundWindowTitlePattern"/>.
+    /// Returns <c>null</c> immediately when no per-app profile bindings are configured.
+    /// </summary>
+    string? ResolveProfileForForegroundApp(string processName, string windowTitle);
 }
