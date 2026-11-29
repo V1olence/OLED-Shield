@@ -153,14 +153,6 @@ public partial class LivePreviewWindow : Window {
     PreviewSurface.SetScrollOffset(scrollOffsetX: e.NewValue, scrollOffsetY: null);
   }
 
-  private void PreviewSettingsPopupBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-    _viewModel.IsPreviewSettingsPopupOpen = false;
-  }
-
-  private void PreviewSettingsPopupCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-    e.Handled = true;
-  }
-
   private void Window_PreviewKeyDown(object sender, KeyEventArgs e) {
     if (e.Key == Key.Escape && _viewModel.IsPreviewSettingsPopupOpen) {
       _viewModel.IsPreviewSettingsPopupOpen = false;
@@ -230,6 +222,10 @@ public partial class LivePreviewWindow : Window {
   }
 
   private void NumericTextBox_KeyDown(object sender, KeyEventArgs e) {
+    CommitNumericTextBoxOnEnter(sender, e);
+  }
+
+  internal static void CommitNumericTextBoxOnEnter(object sender, KeyEventArgs e) {
     if (e.Key == Key.Enter && sender is TextBox tb) {
       tb.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
       Keyboard.ClearFocus();
@@ -368,7 +364,7 @@ public partial class LivePreviewWindow : Window {
     PreviewSurface.ViewportChanged -= OnPreviewViewportChanged;
     _viewModel.PreviewInvalidated -= OnPreviewInvalidated;
     LayersItemsControl.ItemsSource = null;
-    HotkeysHelpToggle.IsChecked = false;
+    HotkeysHelpButtonControl.ClosePopup();
     PreviewSurface.Dispose();
 
     // If closed via window X without clicking Save, discard unsaved Edit Mode buffers and restore baked overlay.
