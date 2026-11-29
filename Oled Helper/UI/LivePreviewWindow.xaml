@@ -1503,14 +1503,36 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <CheckBox Grid.Column="0"
-                          Content="Show live on monitor"
-                          Style="{StaticResource OledCheckBox}"
-                          IsChecked="{Binding ShowUnbakedOnMonitor, Mode=TwoWay}"
-                          FontSize="11.5"
-                          Foreground="#CBD5E1"
-                          VerticalAlignment="Center"
-                          Margin="2,0,14,0" />
+                <StackPanel Grid.Column="0"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Margin="2,0,14,0">
+                    <CheckBox Content="Show live on monitor"
+                              Style="{StaticResource OledCheckBox}"
+                              IsChecked="{Binding ShowUnbakedOnMonitor, Mode=TwoWay}"
+                              FontSize="11.5"
+                              Foreground="#CBD5E1"
+                              VerticalAlignment="Center"
+                              ToolTip="Live overlay changes are only displayed on the monitor while the overlay itself is enabled." />
+                    <Border Width="14"
+                            Height="14"
+                            CornerRadius="7"
+                            Background="#151B24"
+                            BorderBrush="#475569"
+                            BorderThickness="1"
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Center"
+                            Cursor="Help"
+                            ToolTipService.InitialShowDelay="150"
+                            ToolTip="Live overlay changes are only displayed on the monitor while the overlay itself is enabled.">
+                        <TextBlock Text="i"
+                                   FontSize="9.5"
+                                   FontWeight="Bold"
+                                   Foreground="#94A3B8"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Border>
+                </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                     <TextBlock Text="Backdrop: "
