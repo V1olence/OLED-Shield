@@ -1,9 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace OledShield.Models;
 
 /// <summary>
 /// Defines an independent PNG mask region layer with exact physical pixel positioning,
 /// authored reference monitor resolution for proportional cross-monitor scaling,
-/// hierarchical dimming override, and outward GPU edge feathering parameters.
+/// non-destructive layer resize scaling, hierarchical dimming override, and outward GPU edge feathering parameters.
 /// </summary>
 public sealed class MaskRegionLayer {
   public Guid Id { get; set; } = Guid.NewGuid();
@@ -47,6 +49,28 @@ public sealed class MaskRegionLayer {
   /// Cached native PNG pixel height so Baked Runtime View can display dimensions without keeping bitmaps in RAM.
   /// </summary>
   public int CachedImageHeight { get; set; }
+
+  /// <summary>
+  /// Non-destructive horizontal scale factor applied to the mask image (default 1.0).
+  /// </summary>
+  public double ScaleX { get; set; } = 1.0;
+
+  /// <summary>
+  /// Non-destructive vertical scale factor applied to the mask image (default 1.0).
+  /// </summary>
+  public double ScaleY { get; set; } = 1.0;
+
+  /// <summary>
+  /// True when the layer was created from a built-in geometric shape (allowing free X/Y edge resizing);
+  /// false for user-imported PNGs (restricted to proportional corner resizing).
+  /// </summary>
+  public bool IsGeometricShape { get; set; }
+
+  [JsonIgnore]
+  public float EffectiveScaleX => (float)Math.Clamp(ScaleX > 0 ? ScaleX : 1.0, 0.01, 100.0);
+
+  [JsonIgnore]
+  public float EffectiveScaleY => (float)Math.Clamp(ScaleY > 0 ? ScaleY : 1.0, 0.01, 100.0);
 
   public MaskChannelMode ChannelMode { get; set; } = MaskChannelMode.AlphaChannel;
 
@@ -103,6 +127,9 @@ public sealed class MaskRegionLayer {
     ReferenceMonitorHeight = ReferenceMonitorHeight,
     CachedImageWidth = CachedImageWidth,
     CachedImageHeight = CachedImageHeight,
+    ScaleX = ScaleX,
+    ScaleY = ScaleY,
+    IsGeometricShape = IsGeometricShape,
     ChannelMode = MaskChannelMode.AlphaChannel,
     OverrideDimming = OverrideDimming,
     DimmingStrength = DimmingStrength,

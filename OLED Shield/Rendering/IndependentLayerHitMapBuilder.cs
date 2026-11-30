@@ -34,8 +34,8 @@ internal static class IndependentLayerHitMapBuilder {
         (float sx, float sy, _) = layer.ComputeScaleForMonitor(monitor.Width, monitor.Height);
         int scaledX = (int)MathF.Round(layer.OffsetX * sx);
         int scaledY = (int)MathF.Round(layer.OffsetY * sy);
-        int scaledW = Math.Max(1, (int)MathF.Round((layer.CachedImageWidth > 0 ? layer.CachedImageWidth : 1) * sx));
-        int scaledH = Math.Max(1, (int)MathF.Round((layer.CachedImageHeight > 0 ? layer.CachedImageHeight : 1) * sy));
+        int scaledW = Math.Max(1, (int)MathF.Round((layer.CachedImageWidth > 0 ? layer.CachedImageWidth : 1) * sx * layer.EffectiveScaleX));
+        int scaledH = Math.Max(1, (int)MathF.Round((layer.CachedImageHeight > 0 ? layer.CachedImageHeight : 1) * sy * layer.EffectiveScaleY));
 
         LayerAlphaHitMap hitMap = maskSource.BuildAlphaHitMap(resolvedPath, scaledX, scaledY, scaledW, scaledH);
         trackedLayers.Add(new IndependentLayerHoverController.TrackedLayer(layer.Id, hitMap));

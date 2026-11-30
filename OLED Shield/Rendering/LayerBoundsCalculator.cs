@@ -45,9 +45,11 @@ internal static class LayerBoundsCalculator {
       int monitorHeight,
       int imageWidth,
       int imageHeight) {
-    (float scaleX, float scaleY, float uniformScale) = layer.ComputeScaleForMonitor(monitorWidth, monitorHeight);
-    float scaledOffsetX = layer.OffsetX * scaleX;
-    float scaledOffsetY = layer.OffsetY * scaleY;
+    (float monScaleX, float monScaleY, float uniformScale) = layer.ComputeScaleForMonitor(monitorWidth, monitorHeight);
+    float scaleX = monScaleX * layer.EffectiveScaleX;
+    float scaleY = monScaleY * layer.EffectiveScaleY;
+    float scaledOffsetX = layer.OffsetX * monScaleX;
+    float scaledOffsetY = layer.OffsetY * monScaleY;
     float scaledW = imageWidth * scaleX;
     float scaledH = imageHeight * scaleY;
 

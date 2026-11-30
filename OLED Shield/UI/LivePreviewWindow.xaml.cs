@@ -94,6 +94,14 @@ public partial class LivePreviewWindow : Window {
 
   public LivePreviewCanvas Canvas => PreviewSurface;
 
+  private void AddShapeButton_Click(object sender, RoutedEventArgs e) {
+    ShapeMenuPopup.IsOpen = !ShapeMenuPopup.IsOpen;
+  }
+
+  private void ShapeOptionButton_Click(object sender, RoutedEventArgs e) {
+    ShapeMenuPopup.IsOpen = false;
+  }
+
   private void OnPreviewInvalidated(object? sender, EventArgs e) {
     PreviewSurface.RefreshPreview();
     if (!PreviewSurface.IsDraggingLayer) {

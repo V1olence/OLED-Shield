@@ -113,6 +113,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
     StepHoverFadeDurationDownCommand = new RelayCommand(() => EditHoverFadeDurationMs -= 25);
 
     AddLayerFromFileCommand = new RelayCommand(AddLayerFromPngDialog);
+    AddShapeLayerCommand = new RelayCommand(param => {
+      if (param is GeometricShapeKind kind) {
+        AddShapeLayer(kind);
+      } else if (param is string s && Enum.TryParse(s, out GeometricShapeKind parsed)) {
+        AddShapeLayer(parsed);
+      }
+    });
     ToggleAllLayerCardsCommand = new RelayCommand(ToggleAllLayerCards, () => EditLayers.Count > 0);
     UndoEditCommand = new RelayCommand(UndoEdit, () => CanUndoEdit);
     RedoEditCommand = new RelayCommand(RedoEdit, () => CanRedoEdit);
@@ -180,6 +187,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
   public RelayCommand StepHoverFadeDurationDownCommand { get; }
 
   public RelayCommand AddLayerFromFileCommand { get; }
+  public RelayCommand AddShapeLayerCommand { get; }
   public RelayCommand ToggleAllLayerCardsCommand { get; }
   public RelayCommand UndoEditCommand { get; }
 
@@ -1150,6 +1158,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
           la.IgnoreHover != lb.IgnoreHover ||
           la.OffsetX != lb.OffsetX ||
           la.OffsetY != lb.OffsetY ||
+          Math.Abs(la.EffectiveScaleX - lb.EffectiveScaleX) > 1e-4f ||
+          Math.Abs(la.EffectiveScaleY - lb.EffectiveScaleY) > 1e-4f ||
+          la.IsGeometricShape != lb.IsGeometricShape ||
           la.OverrideDimming != lb.OverrideDimming ||
           Math.Abs(la.DimmingStrength - lb.DimmingStrength) > 1e-6 ||
           la.OverrideFeatherSize != lb.OverrideFeatherSize ||
@@ -1217,6 +1228,47 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
     }
 
     RebuildEditLayerList(firstAdded?.Id, expandedStates);
+    NotifyWorkspaceModified();
+  }
+
+  public void AddShapeLayer(GeometricShapeKind kind) {
+    if (_engine.WorkingEditProfile is null) {
+      return;
+    }
+
+    string profileMasksDir = _engine.ProfileRepository.GetMasksDirectory(ActiveProfileName);
+    string relPath = GeometricShapeGenerator.EnsureShapeMaskFile(profileMasksDir, kind, out int w, out int h);
+    GeometricShapeGenerator.ShapeSpec spec = GeometricShapeGenerator.GetSpec(kind);
+
+    int monW = ActiveMonitorWidth;
+    int monH = ActiveMonitorHeight;
+    int offsetX = Math.Max(0, (monW - w) / 2);
+    int offsetY = Math.Max(0, (monH - h) / 2);
+
+    Dictionary<Guid, bool> expandedStates = EditLayers.ToDictionary(l => l.Id, l => l.IsSettingsExpanded);
+
+    var layer = new MaskRegionLayer {
+      Id = Guid.NewGuid(),
+      Name = spec.DefaultLayerName,
+      PngFilePath = relPath,
+      ChannelMode = MaskChannelMode.AlphaChannel,
+      IsEnabled = true,
+      IsGeometricShape = true,
+      OffsetX = offsetX,
+      OffsetY = offsetY,
+      ReferenceMonitorWidth = monW,
+      ReferenceMonitorHeight = monH,
+      CachedImageWidth = w,
+      CachedImageHeight = h,
+      ScaleX = 1.0,
+      ScaleY = 1.0,
+      DimmingStrength = _engine.WorkingEditProfile.GlobalDimmingStrength,
+      FeatherSizePx = _engine.WorkingEditProfile.GlobalFeatherSizePx,
+      FeatherStrength = _engine.WorkingEditProfile.GlobalFeatherStrength
+    };
+
+    _engine.WorkingEditProfile.Layers.Insert(0, layer);
+    RebuildEditLayerList(layer.Id, expandedStates);
     NotifyWorkspaceModified();
   }
 

@@ -168,7 +168,7 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged {
     get {
       (float sx, _, _) = GetCurrentMonitorScale();
       int baseW = ImageWidth > 0 ? ImageWidth : 400;
-      return Math.Max(1, (int)Math.Round(baseW * sx));
+      return Math.Max(1, (int)Math.Round(baseW * sx * _model.EffectiveScaleX));
     }
   }
 
@@ -176,9 +176,14 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged {
     get {
       (_, float sy, _) = GetCurrentMonitorScale();
       int baseH = ImageHeight > 0 ? ImageHeight : 200;
-      return Math.Max(1, (int)Math.Round(baseH * sy));
+      return Math.Max(1, (int)Math.Round(baseH * sy * _model.EffectiveScaleY));
     }
   }
+
+  public bool IsGeometricShape => _model.IsGeometricShape;
+
+  public float EffectiveScaleX => _model.EffectiveScaleX;
+  public float EffectiveScaleY => _model.EffectiveScaleY;
 
   public string ImageDimensionsDisplay =>
       ImageWidth > 0 && ImageHeight > 0 ? $"{ScaledImageWidth}×{ScaledImageHeight} px" : "Unloaded";
@@ -288,6 +293,58 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged {
       changed = true;
     }
     if (changed) {
+      OnPropertyChanged(nameof(CoordinatesDisplay));
+      if (notifyModified) {
+        _onModified();
+      }
+    }
+
+    return changed;
+  }
+
+  public bool SetBoundsFromResize(
+      int targetMonitorX,
+      int targetMonitorY,
+      int targetMonitorWidth,
+      int targetMonitorHeight,
+      bool notifyModified = true) {
+    if (_model.IsLocked) {
+      return false;
+    }
+
+    (float sx, float sy, _) = GetCurrentMonitorScale();
+    int baseW = ImageWidth > 0 ? ImageWidth : 400;
+    int baseH = ImageHeight > 0 ? ImageHeight : 200;
+
+    double newScaleX = Math.Clamp(targetMonitorWidth / (double)(baseW * Math.Max(0.0001f, sx)), 0.01, 100.0);
+    double newScaleY = Math.Clamp(targetMonitorHeight / (double)(baseH * Math.Max(0.0001f, sy)), 0.01, 100.0);
+    int newRefX = (int)Math.Round(targetMonitorX / Math.Max(0.0001f, sx));
+    int newRefY = (int)Math.Round(targetMonitorY / Math.Max(0.0001f, sy));
+
+    bool changed = false;
+    if (Math.Abs(_model.ScaleX - newScaleX) > 1e-4) {
+      _model.ScaleX = newScaleX;
+      changed = true;
+    }
+    if (Math.Abs(_model.ScaleY - newScaleY) > 1e-4) {
+      _model.ScaleY = newScaleY;
+      changed = true;
+    }
+    if (_model.OffsetX != newRefX) {
+      _model.OffsetX = newRefX;
+      OnPropertyChanged(nameof(OffsetX));
+      changed = true;
+    }
+    if (_model.OffsetY != newRefY) {
+      _model.OffsetY = newRefY;
+      OnPropertyChanged(nameof(OffsetY));
+      changed = true;
+    }
+
+    if (changed) {
+      OnPropertyChanged(nameof(ScaledImageWidth));
+      OnPropertyChanged(nameof(ScaledImageHeight));
+      OnPropertyChanged(nameof(ImageDimensionsDisplay));
       OnPropertyChanged(nameof(CoordinatesDisplay));
       if (notifyModified) {
         _onModified();

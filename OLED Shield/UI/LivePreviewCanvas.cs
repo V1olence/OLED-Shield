@@ -22,6 +22,8 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
   private static readonly Pen SelectedLayerPen;
   private static readonly Pen LockedSelectedLayerPen;
   private static readonly Pen UnselectedLayerPen;
+  private static readonly Brush HandleFillBrush;
+  private static readonly Pen HandleBorderPen;
   private static readonly Brush TagBackgroundBrush;
   private static readonly Typeface ConsolasTypeface = new("Consolas");
   private static readonly SolidColorBrush?[] CachedBlackAlphaBrushes = new SolidColorBrush?[256];
@@ -51,6 +53,12 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
       DashStyle = DashStyles.Dash
     };
     UnselectedLayerPen.Freeze();
+
+    HandleFillBrush = new SolidColorBrush(Color.FromRgb(56, 189, 248));
+    HandleFillBrush.Freeze();
+
+    HandleBorderPen = new Pen(new SolidColorBrush(Color.FromRgb(11, 13, 16)), 1.0);
+    HandleBorderPen.Freeze();
 
     TagBackgroundBrush = new SolidColorBrush(Color.FromArgb(220, 11, 14, 20));
     TagBackgroundBrush.Freeze();
@@ -129,6 +137,18 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
   private float[]? _scratchTemp;
   private float[]? _scratchBlurAlt;
 
+  private enum ResizeHandle {
+    None,
+    TopLeft,
+    Top,
+    TopRight,
+    Right,
+    BottomRight,
+    Bottom,
+    BottomLeft,
+    Left
+  }
+
   private SettingsViewModel? _viewModel;
   private LayerItemViewModel? _draggingLayer;
   private Point _dragStartMouseMonitorPx;
@@ -137,6 +157,20 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
   private bool _hasPendingDragTarget;
   private int _pendingDragTargetX;
   private int _pendingDragTargetY;
+
+  private ResizeHandle _activeResizeHandle;
+  private int _resizeOrigX;
+  private int _resizeOrigY;
+  private int _resizeOrigW;
+  private int _resizeOrigH;
+  private int _resizeCurX;
+  private int _resizeCurY;
+  private int _resizeCurW;
+  private int _resizeCurH;
+  private bool _hasPendingResizeUpdate;
+  private readonly ScaleTransform _resizeScaleTransform = new();
+  private readonly TranslateTransform _resizeTranslateTransform = new();
+  private TransformGroup? _resizeTransformGroup;
 
   private double _zoom = 1.0;
   private double _panX;
@@ -403,10 +437,81 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
 
     using (DrawingContext dc = _selectedFrameVisual.RenderOpen()) {
       dc.DrawRectangle(null, layer.IsLocked ? LockedSelectedLayerPen : SelectedLayerPen, _selectedVisualEntry.BaseFrameRect);
+      if (layer.IsUnlocked && layer.IsEnabled) {
+        DrawResizeHandles(dc, _selectedVisualEntry.BaseFrameRect, layer.IsGeometricShape);
+      }
     }
 
     UpdateCoordTagVisual();
   }
+
+  private static void DrawResizeHandles(DrawingContext dc, Rect frame, bool includeEdges) {
+    const double half = 4.0;
+    double cx = frame.Left + frame.Width * 0.5;
+    double cy = frame.Top + frame.Height * 0.5;
+
+    DrawHandle(dc, frame.Left, frame.Top, half);
+    DrawHandle(dc, frame.Right, frame.Top, half);
+    DrawHandle(dc, frame.Right, frame.Bottom, half);
+    DrawHandle(dc, frame.Left, frame.Bottom, half);
+
+    if (includeEdges) {
+      DrawHandle(dc, cx, frame.Top, half);
+      DrawHandle(dc, frame.Right, cy, half);
+      DrawHandle(dc, cx, frame.Bottom, half);
+      DrawHandle(dc, frame.Left, cy, half);
+    }
+  }
+
+  private static void DrawHandle(DrawingContext dc, double x, double y, double half) {
+    dc.DrawRectangle(HandleFillBrush, HandleBorderPen, new Rect(x - half, y - half, half * 2.0, half * 2.0));
+  }
+
+  private ResizeHandle HitTestSelectedResizeHandle(Point canvasPos) {
+    if (_viewModel is not { IsEditMode: true } || _selectedVisualEntry is null) {
+      return ResizeHandle.None;
+    }
+
+    LayerItemViewModel layer = _selectedVisualEntry.Layer;
+    if (layer.IsLocked || !layer.IsEnabled) {
+      return ResizeHandle.None;
+    }
+
+    Rect frame = new(
+        _selectedVisualEntry.BaseFrameRect.Left + _selectedVisualEntry.Transform.X,
+        _selectedVisualEntry.BaseFrameRect.Top + _selectedVisualEntry.Transform.Y,
+        _selectedVisualEntry.BaseFrameRect.Width,
+        _selectedVisualEntry.BaseFrameRect.Height);
+
+    const double hitRadius = 7.0;
+    double cx = frame.Left + frame.Width * 0.5;
+    double cy = frame.Top + frame.Height * 0.5;
+
+    if (IsNear(canvasPos, frame.Left, frame.Top, hitRadius)) return ResizeHandle.TopLeft;
+    if (IsNear(canvasPos, frame.Right, frame.Top, hitRadius)) return ResizeHandle.TopRight;
+    if (IsNear(canvasPos, frame.Right, frame.Bottom, hitRadius)) return ResizeHandle.BottomRight;
+    if (IsNear(canvasPos, frame.Left, frame.Bottom, hitRadius)) return ResizeHandle.BottomLeft;
+
+    if (layer.IsGeometricShape) {
+      if (IsNear(canvasPos, cx, frame.Top, hitRadius)) return ResizeHandle.Top;
+      if (IsNear(canvasPos, frame.Right, cy, hitRadius)) return ResizeHandle.Right;
+      if (IsNear(canvasPos, cx, frame.Bottom, hitRadius)) return ResizeHandle.Bottom;
+      if (IsNear(canvasPos, frame.Left, cy, hitRadius)) return ResizeHandle.Left;
+    }
+
+    return ResizeHandle.None;
+  }
+
+  private static bool IsNear(Point p, double hx, double hy, double radius) =>
+      Math.Abs(p.X - hx) <= radius && Math.Abs(p.Y - hy) <= radius;
+
+  private static Cursor GetCursorForHandle(ResizeHandle handle) => handle switch {
+    ResizeHandle.TopLeft or ResizeHandle.BottomRight => Cursors.SizeNWSE,
+    ResizeHandle.TopRight or ResizeHandle.BottomLeft => Cursors.SizeNESW,
+    ResizeHandle.Top or ResizeHandle.Bottom => Cursors.SizeNS,
+    ResizeHandle.Left or ResizeHandle.Right => Cursors.SizeWE,
+    _ => Cursors.Hand
+  };
 
   private void UpdateCoordTagVisual() {
     using DrawingContext dc = _coordTagVisual.RenderOpen();
@@ -438,6 +543,134 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
       _selectedFrameTransform.Y = dy;
     }
     UpdateCoordTagVisual();
+  }
+
+  private void ComputeResizedBounds(Point monPt, out int outX, out int outY, out int outW, out int outH) {
+    const int minSize = 16;
+    int dx = (int)Math.Round(monPt.X - _dragStartMouseMonitorPx.X);
+    int dy = (int)Math.Round(monPt.Y - _dragStartMouseMonitorPx.Y);
+
+    bool moveLeft = _activeResizeHandle is ResizeHandle.TopLeft or ResizeHandle.Left or ResizeHandle.BottomLeft;
+    bool moveRight = _activeResizeHandle is ResizeHandle.TopRight or ResizeHandle.Right or ResizeHandle.BottomRight;
+    bool moveTop = _activeResizeHandle is ResizeHandle.TopLeft or ResizeHandle.Top or ResizeHandle.TopRight;
+    bool moveBottom = _activeResizeHandle is ResizeHandle.BottomLeft or ResizeHandle.Bottom or ResizeHandle.BottomRight;
+
+    int origRight = _resizeOrigX + _resizeOrigW;
+    int origBottom = _resizeOrigY + _resizeOrigH;
+
+    int monW = _viewModel?.ActiveMonitorWidth ?? 1920;
+    int monH = _viewModel?.ActiveMonitorHeight ?? 1080;
+    bool clampToBounds = _viewModel?.ConstrainMasksToPreviewBounds == true;
+
+    if (_draggingLayer is not { IsGeometricShape: true }) {
+      double aspect = _resizeOrigW / (double)Math.Max(1, _resizeOrigH);
+      int rawW = moveRight ? _resizeOrigW + dx : _resizeOrigW - dx;
+      int rawH = moveBottom ? _resizeOrigH + dy : _resizeOrigH - dy;
+
+      double scaleW = rawW / (double)_resizeOrigW;
+      double scaleH = rawH / (double)_resizeOrigH;
+      double scale = Math.Abs(dx) >= Math.Abs(dy) ? scaleW : scaleH;
+
+      double minScale = Math.Max(minSize / (double)_resizeOrigW, minSize / (double)_resizeOrigH);
+      scale = Math.Max(minScale, scale);
+
+      if (clampToBounds) {
+        int availW = moveLeft ? origRight : Math.Max(minSize, monW - _resizeOrigX);
+        int availH = moveTop ? origBottom : Math.Max(minSize, monH - _resizeOrigY);
+        double maxScale = Math.Min(availW / (double)_resizeOrigW, availH / (double)_resizeOrigH);
+        scale = Math.Clamp(scale, minScale, Math.Max(minScale, maxScale));
+      }
+
+      outW = Math.Max(minSize, (int)Math.Round(_resizeOrigW * scale));
+      outH = Math.Max(minSize, (int)Math.Round(outW / aspect));
+      outX = moveLeft ? origRight - outW : _resizeOrigX;
+      outY = moveTop ? origBottom - outH : _resizeOrigY;
+      return;
+    }
+
+    int nx = _resizeOrigX;
+    int ny = _resizeOrigY;
+    int nw = _resizeOrigW;
+    int nh = _resizeOrigH;
+
+    if (moveRight) {
+      nw = Math.Max(minSize, _resizeOrigW + dx);
+      if (clampToBounds) {
+        nw = Math.Min(nw, Math.Max(minSize, monW - _resizeOrigX));
+      }
+    } else if (moveLeft) {
+      nx = Math.Min(_resizeOrigX + dx, origRight - minSize);
+      if (clampToBounds) {
+        nx = Math.Max(0, nx);
+      }
+      nw = origRight - nx;
+    }
+
+    if (moveBottom) {
+      nh = Math.Max(minSize, _resizeOrigH + dy);
+      if (clampToBounds) {
+        nh = Math.Min(nh, Math.Max(minSize, monH - _resizeOrigY));
+      }
+    } else if (moveTop) {
+      ny = Math.Min(_resizeOrigY + dy, origBottom - minSize);
+      if (clampToBounds) {
+        ny = Math.Max(0, ny);
+      }
+      nh = origBottom - ny;
+    }
+
+    outX = nx;
+    outY = ny;
+    outW = nw;
+    outH = nh;
+  }
+
+  private void UpdateResizedVisualTransform() {
+    if (_draggingVisualEntry is null || _draggingLayer is null) {
+      return;
+    }
+
+    Rect baseRect = _draggingVisualEntry.BaseFrameRect;
+    double scaleX = _resizeCurW / (double)Math.Max(1, _resizeOrigW);
+    double scaleY = _resizeCurH / (double)Math.Max(1, _resizeOrigH);
+    double dx = (_resizeCurX - _draggingVisualEntry.BaseOffsetX) * _sceneScale;
+    double dy = (_resizeCurY - _draggingVisualEntry.BaseOffsetY) * _sceneScale;
+
+    _resizeScaleTransform.ScaleX = scaleX;
+    _resizeScaleTransform.ScaleY = scaleY;
+    _resizeScaleTransform.CenterX = baseRect.Left;
+    _resizeScaleTransform.CenterY = baseRect.Top;
+    _resizeTranslateTransform.X = dx;
+    _resizeTranslateTransform.Y = dy;
+
+    if (_resizeTransformGroup is null) {
+      _resizeTransformGroup = new TransformGroup();
+      _resizeTransformGroup.Children.Add(_resizeScaleTransform);
+      _resizeTransformGroup.Children.Add(_resizeTranslateTransform);
+    }
+    _draggingVisualEntry.Visual.Transform = _resizeTransformGroup;
+
+    Rect liveRect = new(
+        _sceneViewport.Left + (_resizeCurX * _sceneScale),
+        _sceneViewport.Top + (_resizeCurY * _sceneScale),
+        Math.Max(6.0, _resizeCurW * _sceneScale),
+        Math.Max(6.0, _resizeCurH * _sceneScale));
+
+    if (ReferenceEquals(_selectedVisualEntry, _draggingVisualEntry)) {
+      _selectedFrameTransform.X = 0;
+      _selectedFrameTransform.Y = 0;
+      using (DrawingContext dc = _selectedFrameVisual.RenderOpen()) {
+        dc.DrawRectangle(null, SelectedLayerPen, liveRect);
+        DrawResizeHandles(dc, liveRect, _draggingLayer.IsGeometricShape);
+      }
+
+      using DrawingContext tagDc = _coordTagVisual.RenderOpen();
+      DrawCoordinateTag(
+          tagDc,
+          _sceneVisibleViewport,
+          liveRect,
+          $"{_draggingLayer.Name} ({_resizeCurX}, {_resizeCurY}) • {_resizeCurW}×{_resizeCurH}");
+    }
   }
 
   private LayerVisualEntry? FindVisualEntry(LayerItemViewModel layer) {
@@ -496,6 +729,32 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
     }
 
     Point pos = e.GetPosition(this);
+    ResizeHandle hitHandle = HitTestSelectedResizeHandle(pos);
+    if (hitHandle != ResizeHandle.None && _selectedVisualEntry is not null) {
+      LayerItemViewModel target = _selectedVisualEntry.Layer;
+      TryMapToMonitorPixelsUnclamped(pos, out Point resizeMonPt);
+      _viewModel.BeginUndoBatch();
+      _draggingLayer = target;
+      _draggingVisualEntry = _selectedVisualEntry;
+      _activeResizeHandle = hitHandle;
+      _resizeOrigX = target.OffsetX;
+      _resizeOrigY = target.OffsetY;
+      _resizeOrigW = Math.Max(1, target.ScaledImageWidth);
+      _resizeOrigH = Math.Max(1, target.ScaledImageHeight);
+      _resizeCurX = _resizeOrigX;
+      _resizeCurY = _resizeOrigY;
+      _resizeCurW = _resizeOrigW;
+      _resizeCurH = _resizeOrigH;
+      _hasPendingResizeUpdate = false;
+      RenderOptions.SetBitmapScalingMode(_draggingVisualEntry.Visual, BitmapScalingMode.NearestNeighbor);
+      _dragStartMouseMonitorPx = resizeMonPt;
+      CaptureMouse();
+      EnsureRenderingHooked();
+      Cursor = GetCursorForHandle(hitHandle);
+      e.Handled = true;
+      return;
+    }
+
     if (!TryMapToMonitorPixels(pos, out Point monPt)) {
       return;
     }
@@ -717,11 +976,22 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
     }
 
     if (_draggingLayer is null || _viewModel is not { IsEditMode: true }) {
+      if (_viewModel is { IsEditMode: true }) {
+        ResizeHandle hoverHandle = HitTestSelectedResizeHandle(e.GetPosition(this));
+        Cursor = GetCursorForHandle(hoverHandle);
+      }
       return;
     }
 
     Point dragPos = e.GetPosition(this);
     TryMapToMonitorPixelsUnclamped(dragPos, out Point monPt);
+
+    if (_activeResizeHandle != ResizeHandle.None) {
+      ComputeResizedBounds(monPt, out _resizeCurX, out _resizeCurY, out _resizeCurW, out _resizeCurH);
+      _hasPendingResizeUpdate = true;
+      EnsureRenderingHooked();
+      return;
+    }
 
     int dx = (int)Math.Round(monPt.X - _dragStartMouseMonitorPx.X);
     int dy = (int)Math.Round(monPt.Y - _dragStartMouseMonitorPx.Y);
@@ -755,7 +1025,10 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
       ViewportChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    if (_draggingLayer is not null && _hasPendingDragTarget) {
+    if (_draggingLayer is not null && _activeResizeHandle != ResizeHandle.None && _hasPendingResizeUpdate) {
+      _hasPendingResizeUpdate = false;
+      UpdateResizedVisualTransform();
+    } else if (_draggingLayer is not null && _hasPendingDragTarget) {
       _hasPendingDragTarget = false;
       if (_draggingLayer.SetOffsetsFromDrag(_pendingDragTargetX, _pendingDragTargetY, notifyModified: false)) {
         UpdateDraggedVisualTransform();
@@ -844,7 +1117,14 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
         ViewportChanged?.Invoke(this, EventArgs.Empty);
       }
 
-      if (_draggingLayer is not null && _hasPendingDragTarget) {
+      bool wasResizing = _activeResizeHandle != ResizeHandle.None;
+      if (wasResizing && _draggingLayer is not null) {
+        if (_draggingVisualEntry is not null) {
+          _draggingVisualEntry.Visual.Transform = _draggingVisualEntry.Transform;
+        }
+        _draggingLayer.SetBoundsFromResize(_resizeCurX, _resizeCurY, _resizeCurW, _resizeCurH, notifyModified: false);
+        _viewModel?.NotifyInteractiveDragChanged();
+      } else if (_draggingLayer is not null && _hasPendingDragTarget) {
         _hasPendingDragTarget = false;
         if (_draggingLayer.SetOffsetsFromDrag(_pendingDragTargetX, _pendingDragTargetY, notifyModified: false)) {
           UpdateDraggedVisualTransform();
@@ -858,6 +1138,8 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
       }
       _draggingVisualEntry = null;
       _draggingLayer = null;
+      _activeResizeHandle = ResizeHandle.None;
+      _hasPendingResizeUpdate = false;
       _isPanning = false;
       _hasPendingDragTarget = false;
       _hasPendingPanUpdate = false;
@@ -869,7 +1151,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
         _viewModel?.EndUndoBatch();
       }
       Cursor = _viewModel is { IsEditMode: true } ? Cursors.Hand : Cursors.Arrow;
-      if (wasPanning) {
+      if (wasPanning || wasResizing) {
         RebuildSceneVisuals();
       }
     }

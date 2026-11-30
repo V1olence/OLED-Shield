@@ -70,14 +70,103 @@
                     Padding="0,4"
                     Margin="0,0,0,6"/>
 
-            <!-- + Add Layer Button -->
-            <Button Grid.Row="1"
-                    Content="+ Add Layer"
-                    Command="{Binding AddLayerFromFileCommand}"
-                    Style="{StaticResource DarkButton}"
-                    FontWeight="SemiBold"
-                    Padding="0,6"
-                    Margin="0,0,0,10"/>
+            <!-- + Add PNG / + Add Shape Row -->
+            <Grid Grid.Row="1" Margin="0,0,0,10">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="6"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+
+              <Button Grid.Column="0"
+                      Content="+ Add PNG"
+                      Command="{Binding AddLayerFromFileCommand}"
+                      Style="{StaticResource DarkButton}"
+                      FontWeight="SemiBold"
+                      Padding="0,6"
+                      ToolTip="Select a .png mask file from disk"/>
+
+              <Button x:Name="AddShapeButton"
+                      Grid.Column="2"
+                      Content="+ Add Shape ▾"
+                      Click="AddShapeButton_Click"
+                      Style="{StaticResource DarkButton}"
+                      FontWeight="SemiBold"
+                      Padding="0,6"
+                      ToolTip="Insert a basic geometric shape mask"/>
+
+              <Popup x:Name="ShapeMenuPopup"
+                     PlacementTarget="{Binding ElementName=AddShapeButton}"
+                     Placement="Bottom"
+                     HorizontalOffset="-116"
+                     VerticalOffset="4"
+                     StaysOpen="False"
+                     AllowsTransparency="False"
+                     PopupAnimation="None">
+                <Border Background="{StaticResource SurfaceCardBrush}"
+                        BorderBrush="{StaticResource BorderDefaultBrush}"
+                        BorderThickness="1"
+                        Padding="8"
+                        Width="244">
+                  <StackPanel>
+                    <TextBlock Text="Insert Basic Shape"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Margin="2,0,0,6"/>
+                    <UniformGrid Columns="2">
+                      <Button Click="ShapeOptionButton_Click"
+                              Command="{Binding AddShapeLayerCommand}"
+                              CommandParameter="Rectangle"
+                              Style="{StaticResource DarkButton}"
+                              Margin="0,0,3,6"
+                              Padding="6,8">
+                        <StackPanel HorizontalAlignment="Center">
+                          <Rectangle Width="28" Height="18" Fill="{StaticResource TextPrimaryBrush}" Margin="0,0,0,5"/>
+                          <TextBlock Text="Rectangle" FontSize="11" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                      </Button>
+
+                      <Button Click="ShapeOptionButton_Click"
+                              Command="{Binding AddShapeLayerCommand}"
+                              CommandParameter="RoundedRectangle"
+                              Style="{StaticResource DarkButton}"
+                              Margin="3,0,0,6"
+                              Padding="6,8">
+                        <StackPanel HorizontalAlignment="Center">
+                          <Rectangle Width="28" Height="18" RadiusX="5" RadiusY="5" Fill="{StaticResource TextPrimaryBrush}" Margin="0,0,0,5"/>
+                          <TextBlock Text="Rounded" FontSize="11" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                      </Button>
+
+                      <Button Click="ShapeOptionButton_Click"
+                              Command="{Binding AddShapeLayerCommand}"
+                              CommandParameter="Ellipse"
+                              Style="{StaticResource DarkButton}"
+                              Margin="0,0,3,0"
+                              Padding="6,8">
+                        <StackPanel HorizontalAlignment="Center">
+                          <Ellipse Width="26" Height="18" Fill="{StaticResource TextPrimaryBrush}" Margin="0,0,0,5"/>
+                          <TextBlock Text="Ellipse" FontSize="11" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                      </Button>
+
+                      <Button Click="ShapeOptionButton_Click"
+                              Command="{Binding AddShapeLayerCommand}"
+                              CommandParameter="Triangle"
+                              Style="{StaticResource DarkButton}"
+                              Margin="3,0,0,0"
+                              Padding="6,8">
+                        <StackPanel HorizontalAlignment="Center">
+                          <Path Data="M 14,1 L 27,17 L 1,17 Z" Width="28" Height="18" Fill="{StaticResource TextPrimaryBrush}" Margin="0,0,0,5"/>
+                          <TextBlock Text="Triangle" FontSize="11" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                      </Button>
+                    </UniformGrid>
+                  </StackPanel>
+                </Border>
+              </Popup>
+            </Grid>
 
             <!-- Scrollable Draggable Layer Cards List -->
             <ScrollViewer x:Name="LayersScrollViewer"
@@ -98,7 +187,7 @@
                         BorderThickness="1"
                         CornerRadius="6"
                         Padding="12,24">
-                  <TextBlock Text="No layers added yet.&#x0a;Click '+ Add Layer' to select a .png mask."
+                  <TextBlock Text="No layers added yet.&#x0a;Click '+ Add PNG' or '+ Add Shape' to create a mask."
                              TextAlignment="Center"
                              Foreground="{StaticResource TextDimBrush}"
                              FontSize="11.5"
