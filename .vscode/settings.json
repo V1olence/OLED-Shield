@@ -1,40 +1,68 @@
 {
-    "git.scanRepositories": [
-        ".agents"
-    ],
-    "editor.rulers": [100],
-    "editor.formatOnSave": true,
-    "dotnet.formatting.organizeImportsOnFormat": true,
-    "[csharp]": {
-        "editor.tabSize": 2,
-        "editor.insertSpaces": true,
-        "editor.detectIndentation": false,
-        "editor.rulers": [100]
+  "git.scanRepositories": [".agents"],
+  "editor.rulers": [100],
+  "editor.formatOnSave": true,
+  "dotnet.formatting.organizeImportsOnFormat": true,
+  "[csharp]": {
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true,
+    "editor.detectIndentation": false,
+    "editor.rulers": [100]
+  },
+  "[xml]": {
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true,
+    "editor.detectIndentation": false,
+    "editor.rulers": [100]
+  },
+  "[xaml]": {
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true,
+    "editor.detectIndentation": false,
+    "editor.rulers": [100]
+  },
+  "[json]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true,
+    "editor.detectIndentation": false,
+    "editor.rulers": [100]
+  },
+  "[jsonc]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true,
+    "editor.detectIndentation": false,
+    "editor.rulers": [100]
+  },
+  "dotnet.defaultSolution": "OLED Shield.slnx",
+  "activitusbar.views": [
+    // {
+    //   "name": "explorer",
+    //   "codicon": "explorer-view-icon"
+    // },
+    // {
+    //   "name": "search",
+    //   "codicon": "search-view-icon"
+    // },
+    // {
+    //   "name": "scm",
+    //   "codicon": "source-control-view-icon"
+    // },
+    // {
+    //   "name": "debug",
+    //   "codicon": "run-view-icon"
+    // },
+    // {
+    //   "name": "extensions",
+    //   "codicon": "extensions-view-icon"
+    // },
+    {},
+    {
+      "name": "task.publish",
+      "codicon": "rocket",
+      "label": "Publish",
+      "tooltip": "dotnet publish OLED Shield (Release)"
     },
-    "[xml]": {
-        "editor.tabSize": 2,
-        "editor.insertSpaces": true,
-        "editor.detectIndentation": false,
-        "editor.rulers": [100]
-    },
-    "[xaml]": {
-        "editor.tabSize": 2,
-        "editor.insertSpaces": true,
-        "editor.detectIndentation": false,
-        "editor.rulers": [100]
-    },
-    "[json]": {
-        "editor.defaultFormatter": "esbenp.prettier-vscode",
-        "editor.tabSize": 2,
-        "editor.insertSpaces": true,
-        "editor.detectIndentation": false,
-        "editor.rulers": [100]
-    },
-    "[jsonc]": {
-        "editor.defaultFormatter": "esbenp.prettier-vscode",
-        "editor.tabSize": 2,
-        "editor.insertSpaces": true,
-        "editor.detectIndentation": false,
-        "editor.rulers": [100]
-    }
+  ]
 }

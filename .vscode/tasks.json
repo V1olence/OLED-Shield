@@ -1,0 +1,23 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "publish",
+      "type": "shell",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "OLED Shield\\OLED Shield.csproj",
+        "-c",
+        "Release"
+      ],
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": "$msCompile"
+    }
+  ]
+}
