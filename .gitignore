@@ -1,5 +1,6 @@
 bin/
 obj/
+.agents/
 .vs/
 .nuget/
 *.user
