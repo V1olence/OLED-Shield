@@ -136,6 +136,54 @@ public sealed class StorageLocationResolver {
     return targetPath;
   }
 
+  /// <summary>
+  /// Copies existing config and profile folders when moving to an empty destination directory,
+  /// and deactivates Portable config.json if switching away from Portable mode.
+  /// </summary>
+  public void MigrateStorageData(string sourceDirectory, string destinationDirectory) {
+    if (string.IsNullOrWhiteSpace(sourceDirectory) || string.IsNullOrWhiteSpace(destinationDirectory)) {
+      return;
+    }
+
+    string fullSource = Path.GetFullPath(sourceDirectory);
+    string fullDestination = Path.GetFullPath(destinationDirectory);
+    if (string.Equals(fullSource, fullDestination, StringComparison.OrdinalIgnoreCase)) {
+      return;
+    }
+
+    Directory.CreateDirectory(fullDestination);
+
+    if (!HasExistingConfig(fullDestination) && Directory.Exists(fullSource)) {
+      CopyDirectoryRecursive(fullSource, fullDestination);
+    }
+
+    if (string.Equals(fullSource, PortablePath, StringComparison.OrdinalIgnoreCase)) {
+      string portableConfig = Path.Combine(PortablePath, "config.json");
+      if (File.Exists(portableConfig)) {
+        string backupConfig = Path.Combine(PortablePath, "config.json.migrated.bak");
+        File.Move(portableConfig, backupConfig, overwrite: true);
+      }
+    }
+  }
+
+  private static void CopyDirectoryRecursive(string sourceDir, string destinationDir) {
+    Directory.CreateDirectory(destinationDir);
+
+    foreach (string file in Directory.GetFiles(sourceDir)) {
+      if (file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) {
+        continue;
+      }
+
+      string destFile = Path.Combine(destinationDir, Path.GetFileName(file));
+      File.Copy(file, destFile, overwrite: false);
+    }
+
+    foreach (string subDir in Directory.GetDirectories(sourceDir)) {
+      string destSubDir = Path.Combine(destinationDir, Path.GetFileName(subDir));
+      CopyDirectoryRecursive(subDir, destSubDir);
+    }
+  }
+
   private static string NormalizeCustomPath(string? customPath) {
     if (string.IsNullOrWhiteSpace(customPath)) {
       throw new InvalidOperationException("Please select or enter a valid folder path.");

@@ -95,7 +95,7 @@
               BorderThickness="1"
               CornerRadius="7"
               Padding="14,12"
-              Margin="0,0,0,16">
+              Margin="0,0,0,12">
         <StackPanel>
           <TextBlock Text="Behavior &amp; Screen Capture"
                      FontWeight="SemiBold"
@@ -131,18 +131,83 @@
         </StackPanel>
       </Border>
 
+      <!-- Data Storage Location Section -->
+      <Border Background="{StaticResource SurfaceInputBrush}"
+              BorderBrush="{StaticResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="7"
+              Padding="14,12"
+              Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="Data Storage Location"
+                     FontWeight="SemiBold"
+                     Foreground="{StaticResource TextHeadingBrush}"
+                     Margin="0,0,0,8"/>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox Grid.Column="0"
+                     Style="{StaticResource DarkTextBox}"
+                     Text="{Binding DataDirectoryText, Mode=OneWay}"
+                     IsReadOnly="True"
+                     FontFamily="Consolas"
+                     FontSize="11.5"
+                     VerticalContentAlignment="Center"/>
+            <Button Grid.Column="1"
+                    Content="Open Folder"
+                    Command="{Binding OpenStorageFolderCommand}"
+                    Style="{StaticResource DarkButton}"
+                    Margin="8,0,0,0"/>
+            <Button Grid.Column="2"
+                    Content="Change..."
+                    Command="{Binding ChangeStorageFolderCommand}"
+                    Style="{StaticResource DarkButton}"
+                    Margin="6,0,0,0"/>
+          </Grid>
+          <TextBlock Text="Stores config.json, profiles, baked overlays, and PNG masks."
+                     Style="{StaticResource SubLabel}"
+                     Margin="0,7,0,0"
+                     TextWrapping="Wrap"/>
+          <Border Visibility="{Binding IsStorageRestartRequired, Converter={StaticResource BoolToVis}}"
+                  Background="#271A06"
+                  BorderBrush="#713F12"
+                  BorderThickness="1"
+                  CornerRadius="5"
+                  Padding="10,7"
+                  Margin="0,9,0,0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0"
+                         Text="Folder changed. Restart OLED Shield to load from the new location."
+                         FontSize="11.5"
+                         Foreground="{StaticResource OverrideAccentBrush}"
+                         VerticalAlignment="Center"
+                         TextWrapping="Wrap"
+                         Margin="0,0,10,0"/>
+              <Button Grid.Column="1"
+                      Content="Restart Now"
+                      Command="{Binding RestartApplicationCommand}"
+                      Style="{StaticResource DarkButton}"
+                      Foreground="{StaticResource OverrideAccentBrush}"
+                      BorderBrush="#713F12"
+                      Padding="10,4"/>
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Border>
+
       <!-- Popup Footer -->
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <TextBlock Grid.Column="0"
-                   Text="{Binding ConfigPathText}"
-                   Style="{StaticResource SubLabel}"
-                   VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis"
-                   Margin="0,0,12,0"/>
         <Button Grid.Column="1"
                 Content="Done"
                 Command="{Binding CloseSettingsPopupCommand}"

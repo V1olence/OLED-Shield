@@ -110,4 +110,32 @@ public sealed class StorageLocationResolverTests : IDisposable {
     Assert.False(Directory.Exists(nested));
     Assert.False(StorageLocationResolver.IsDirectoryWritable(" "));
   }
+
+  [Fact]
+  public void MigrateStorageData_CopiesConfigAndProfiles_WhenDestinationIsEmpty() {
+    StorageLocationResolver resolver = CreateResolver();
+    Directory.CreateDirectory(Path.Combine(resolver.AppDataLocalPath, "Default", "Masks"));
+    File.WriteAllText(Path.Combine(resolver.AppDataLocalPath, "config.json"), "{\"activeProfileName\":\"Default\"}");
+    File.WriteAllText(Path.Combine(resolver.AppDataLocalPath, "Default", "profile.json"), "{}");
+    File.WriteAllText(Path.Combine(resolver.AppDataLocalPath, "Default", "Masks", "hud.png"), "png");
+
+    resolver.MigrateStorageData(resolver.AppDataLocalPath, resolver.DocumentsPath);
+
+    Assert.True(File.Exists(Path.Combine(resolver.DocumentsPath, "config.json")));
+    Assert.True(File.Exists(Path.Combine(resolver.DocumentsPath, "Default", "profile.json")));
+    Assert.True(File.Exists(Path.Combine(resolver.DocumentsPath, "Default", "Masks", "hud.png")));
+  }
+
+  [Fact]
+  public void MigrateStorageData_DeactivatesPortableConfig_WhenSwitchingAwayFromPortable() {
+    StorageLocationResolver resolver = CreateResolver();
+    Directory.CreateDirectory(resolver.PortablePath);
+    File.WriteAllText(Path.Combine(resolver.PortablePath, "config.json"), "{\"portable\":true}");
+
+    resolver.MigrateStorageData(resolver.PortablePath, resolver.DocumentsPath);
+
+    Assert.False(File.Exists(Path.Combine(resolver.PortablePath, "config.json")));
+    Assert.True(File.Exists(Path.Combine(resolver.PortablePath, "config.json.migrated.bak")));
+    Assert.True(File.Exists(Path.Combine(resolver.DocumentsPath, "config.json")));
+  }
 }

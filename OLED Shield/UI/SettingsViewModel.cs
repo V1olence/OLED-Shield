@@ -59,6 +59,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
 
   private string? _feedbackMessage;
   private bool _suppressWorkspaceCallback;
+  private string _dataDirectoryText;
+  private bool _isStorageRestartRequired;
 
   public SettingsViewModel(
       OverlayEngine engine,
@@ -69,6 +71,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
     _monitorService = monitorService ?? throw new ArgumentNullException(nameof(monitorService));
     _maskSource = maskSource ?? throw new ArgumentNullException(nameof(maskSource));
     _configStore = configStore ?? throw new ArgumentNullException(nameof(configStore));
+    _dataDirectoryText = _configStore.RootDirectory;
 
     EnterEditModeCommand = new RelayCommand(EnterEditMode);
     FocusLivePreviewCommand = new RelayCommand(() => RequestOpenLivePreview?.Invoke(this, EventArgs.Empty));
@@ -89,6 +92,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
     ConfirmProfilePopupCommand = new RelayCommand(ConfirmProfilePopup);
     CloseProfilePopupCommand = new RelayCommand(() => IsProfilePopupOpen = false);
     OpenProfileFolderCommand = new RelayCommand(OpenActiveProfileFolder);
+    OpenStorageFolderCommand = new RelayCommand(OpenStorageFolder);
+    ChangeStorageFolderCommand = new RelayCommand(ChangeStorageFolder);
+    RestartApplicationCommand = new RelayCommand(RestartApplication);
 
     LoadPreviewBackgroundCommand = new RelayCommand(BrowsePreviewBackground);
     ClearPreviewBackgroundCommand = new RelayCommand(ClearPreviewBackground, () => HasPreviewBackground);
@@ -153,6 +159,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
   public RelayCommand ConfirmProfilePopupCommand { get; }
   public RelayCommand CloseProfilePopupCommand { get; }
   public RelayCommand OpenProfileFolderCommand { get; }
+  public RelayCommand OpenStorageFolderCommand { get; }
+  public RelayCommand ChangeStorageFolderCommand { get; }
+  public RelayCommand RestartApplicationCommand { get; }
 
   public RelayCommand LoadPreviewBackgroundCommand { get; }
   public RelayCommand ClearPreviewBackgroundCommand { get; }
@@ -708,7 +717,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
 
   public string CaptureButtonLabel => IsCapturingHotkey ? "Cancel" : "Record";
 
-  public string ConfigPathText => $"App Settings: {_configStore.ConfigFilePath}";
+  public string DataDirectoryText {
+    get => _dataDirectoryText;
+    private set => SetField(ref _dataDirectoryText, value);
+  }
+
+  public bool IsStorageRestartRequired {
+    get => _isStorageRestartRequired;
+    private set => SetField(ref _isStorageRestartRequired, value);
+  }
 
   public string? FeedbackMessage {
     get => _feedbackMessage;
@@ -818,6 +835,60 @@ public sealed class SettingsViewModel : INotifyPropertyChanged {
       });
     } catch (Exception ex) {
       FeedbackMessage = $"Could not open profile folder: {ex.Message}";
+    }
+  }
+
+  private void OpenStorageFolder() {
+    try {
+      string dir = DataDirectoryText;
+      Directory.CreateDirectory(dir);
+      Process.Start(new ProcessStartInfo {
+        FileName = dir,
+        UseShellExecute = true
+      });
+    } catch (Exception ex) {
+      FeedbackMessage = $"Could not open storage folder: {ex.Message}";
+    }
+  }
+
+  private void ChangeStorageFolder() {
+    try {
+      var resolver = new StorageLocationResolver();
+      var setupWindow = new StorageLocationWindow(resolver) {
+        Owner = System.Windows.Application.Current?.Windows.OfType<SettingsWindow>().FirstOrDefault()
+      };
+
+      if (setupWindow.ShowDialog() != true || string.IsNullOrWhiteSpace(setupWindow.SelectedDataDirectory)) {
+        return;
+      }
+
+      string newDirectory = setupWindow.SelectedDataDirectory;
+      if (string.Equals(newDirectory, _configStore.RootDirectory, StringComparison.OrdinalIgnoreCase)) {
+        DataDirectoryText = newDirectory;
+        return;
+      }
+
+      resolver.MigrateStorageData(_configStore.RootDirectory, newDirectory);
+      DataDirectoryText = newDirectory;
+      IsStorageRestartRequired = true;
+    } catch (Exception ex) {
+      FeedbackMessage = $"Could not change storage folder: {ex.Message}";
+    }
+  }
+
+  private void RestartApplication() {
+    try {
+      string? exePath = Environment.ProcessPath;
+      if (!string.IsNullOrWhiteSpace(exePath)) {
+        Process.Start(new ProcessStartInfo {
+          FileName = exePath,
+          Arguments = "--settings",
+          UseShellExecute = true
+        });
+      }
+      System.Windows.Application.Current?.Shutdown(0);
+    } catch (Exception ex) {
+      FeedbackMessage = $"Could not restart application: {ex.Message}";
     }
   }
 
