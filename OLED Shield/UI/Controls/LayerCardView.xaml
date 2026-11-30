@@ -307,7 +307,7 @@
                   Style="{StaticResource OledCheckBox}"
                   IsChecked="{Binding IgnoreHover, Mode=TwoWay}"
                   IsEnabled="{Binding IsUnlocked}"
-                  Visibility="{Binding DataContext.EditUseIndependentLayers, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
+                  Visibility="{Binding DataContext.GlobalValues.EditUseIndependentLayers, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
                   FontSize="11.5"
                   Foreground="{StaticResource TextSecondaryBrush}"
                   Margin="0,8,0,0"

@@ -99,7 +99,7 @@
                                 Padding="9,4"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center">
-                            <TextBlock Text="{Binding ActiveMonitorCompactLabel}"
+                            <TextBlock Text="{Binding AppSettings.ActiveMonitorCompactLabel}"
                                        FontSize="11.5"
                                        Foreground="#94A3B8"
                                        TextTrimming="CharacterEllipsis" />
@@ -114,7 +114,7 @@
                                 Padding="9,4"
                                 Margin="8,0,0,0"
                                 VerticalAlignment="Center">
-                            <TextBlock Text="{Binding ActiveHotkeyBadgeLabel}"
+                            <TextBlock Text="{Binding AppSettings.ActiveHotkeyBadgeLabel}"
                                        FontFamily="Consolas"
                                        FontSize="11.5"
                                        Foreground="#CBD5E1" />
@@ -122,7 +122,7 @@
 
                         <Button Grid.Column="4"
                                 Content="⚙ App Settings"
-                                Command="{Binding OpenSettingsPopupCommand}"
+                                Command="{Binding AppSettings.OpenSettingsPopupCommand}"
                                 Style="{StaticResource DarkButton}"
                                 Margin="8,0,8,0" />
 
@@ -168,15 +168,15 @@
 
                         <ComboBox Grid.Column="1"
                                   Style="{StaticResource DarkComboBox}"
-                                  ItemsSource="{Binding AvailableProfiles}"
-                                  SelectedItem="{Binding SelectedProfileName, Mode=TwoWay}"
-                                  IsEnabled="{Binding CanSwitchOrManageProfiles}"
+                                  ItemsSource="{Binding Profiles.AvailableProfiles}"
+                                  SelectedItem="{Binding Profiles.SelectedProfileName, Mode=TwoWay}"
+                                  IsEnabled="{Binding Profiles.CanSwitchOrManageProfiles}"
                                   VerticalContentAlignment="Center" />
 
                         <!-- Independent Layers / Hover Reveal Mode Indicator Icon -->
                         <Border Grid.Column="2"
-                                Visibility="{Binding IsActiveProfileHoverModeEnabled, Converter={StaticResource BoolToVis}}"
-                                ToolTip="{Binding ActiveProfileHoverModeTooltip}"
+                                Visibility="{Binding Profiles.IsActiveProfileHoverModeEnabled, Converter={StaticResource BoolToVis}}"
+                                ToolTip="{Binding Profiles.ActiveProfileHoverModeTooltip}"
                                 Background="#0F172A"
                                 BorderBrush="#0284C7"
                                 BorderThickness="1"
@@ -200,23 +200,23 @@
 
                         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="+ New"
-                                    Command="{Binding OpenCreateProfilePopupCommand}"
+                                    Command="{Binding Profiles.OpenCreateProfilePopupCommand}"
                                     Style="{StaticResource DarkButton}"
                                     Padding="10,4"
                                     Margin="0,0,6,0" />
                             <Button Content="✎ Rename"
-                                    Command="{Binding OpenRenameProfilePopupCommand}"
+                                    Command="{Binding Profiles.OpenRenameProfilePopupCommand}"
                                     Style="{StaticResource DarkButton}"
                                     Padding="10,4"
                                     Margin="0,0,6,0" />
                             <Button Content="✕ Delete"
-                                    Command="{Binding OpenDeleteProfilePopupCommand}"
+                                    Command="{Binding Profiles.OpenDeleteProfilePopupCommand}"
                                     Style="{StaticResource DarkButton}"
                                     Padding="10,4"
                                     Margin="0,0,6,0" />
                             <Button Content="Open Folder"
-                                    Command="{Binding OpenProfileFolderCommand}"
-                                    ToolTip="{Binding ActiveProfileFullDirectory}"
+                                    Command="{Binding Profiles.OpenProfileFolderCommand}"
+                                    ToolTip="{Binding Profiles.ActiveProfileFullDirectory}"
                                     Style="{StaticResource DarkButton}"
                                     Padding="10,4" />
                         </StackPanel>
@@ -383,7 +383,7 @@
                            Margin="0,0,14,0" />
                 <Button Grid.Column="1"
                         Content="About"
-                        Command="{Binding OpenAboutPopupCommand}"
+                        Command="{Binding About.OpenAboutPopupCommand}"
                         Style="{StaticResource DarkButton}" />
             </Grid>
         </Grid>
@@ -391,12 +391,16 @@
 
         <!-- ================= IN-WINDOW POPUP MODALS ================= -->
         <modals:SettingsModal x:Name="SettingsPopupOverlay"
+                              DataContext="{Binding AppSettings}"
                               Visibility="{Binding IsSettingsPopupOpen, Converter={StaticResource BoolToVis}}"/>
         <modals:ProfileManagementModal x:Name="ProfilePopupOverlay"
+                                       DataContext="{Binding Profiles}"
                                        Visibility="{Binding IsProfilePopupOpen, Converter={StaticResource BoolToVis}}"/>
         <modals:AboutModal x:Name="AboutPopupOverlay"
+                           DataContext="{Binding About}"
                            Visibility="{Binding IsAboutPopupOpen, Converter={StaticResource BoolToVis}}"/>
         <modals:ThirdPartyLicensesModal x:Name="ThirdPartyLicensesPopupOverlay"
+                                        DataContext="{Binding About}"
                                         Visibility="{Binding IsThirdPartyLicensesPopupOpen, Converter={StaticResource BoolToVis}}"/>
     </Grid>
 </Window>

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using OledShield.UI.ViewModels;
 
 namespace OledShield.UI.Controls;
 
@@ -13,7 +14,7 @@ public partial class LayerCardView : UserControl {
 
   private void LayerNameTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
     if (!_isNameEditUndoBatchOpen &&
-        Window.GetWindow(this)?.DataContext is SettingsViewModel vm) {
+        Window.GetWindow(this)?.DataContext is ILivePreviewSurfaceHost vm) {
       _isNameEditUndoBatchOpen = true;
       vm.BeginUndoBatch();
     }
@@ -22,7 +23,7 @@ public partial class LayerCardView : UserControl {
   private void LayerNameTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
     if (_isNameEditUndoBatchOpen) {
       _isNameEditUndoBatchOpen = false;
-      if (Window.GetWindow(this)?.DataContext is SettingsViewModel vm) {
+      if (Window.GetWindow(this)?.DataContext is ILivePreviewSurfaceHost vm) {
         vm.EndUndoBatch();
       }
     }

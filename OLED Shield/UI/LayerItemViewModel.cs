@@ -1,7 +1,6 @@
-using System.ComponentModel;
 using System.IO;
-using System.Runtime.CompilerServices;
 using OledShield.Models;
+using OledShield.UI.ViewModels;
 
 namespace OledShield.UI;
 
@@ -9,7 +8,7 @@ namespace OledShield.UI;
 /// Bindable wrapper around <see cref="MaskRegionLayer"/> enforcing strict Per-Region Override precedence
 /// over Global Baseline defaults and mapping coordinates proportionally across monitor resolutions.
 /// </summary>
-public sealed class LayerItemViewModel : INotifyPropertyChanged {
+public sealed class LayerItemViewModel : ObservableObject {
   private readonly MaskRegionLayer _model;
   private readonly Func<double> _getGlobalDimming;
   private readonly Func<int> _getGlobalFeatherSize;
@@ -58,8 +57,6 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged {
     _onDeleteRequested = onDeleteRequested;
     _isPositionConstrainedToBounds = isPositionConstrainedToBounds;
   }
-
-  public event PropertyChangedEventHandler? PropertyChanged;
 
   public MaskRegionLayer Model => _model;
   public Guid Id => _model.Id;
@@ -556,7 +553,4 @@ public sealed class LayerItemViewModel : INotifyPropertyChanged {
     OnPropertyChanged(nameof(DisplayFeatherStrengthPercent));
     OnPropertyChanged(nameof(FeatherStrengthModeBadgeText));
   }
-
-  private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
-      PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

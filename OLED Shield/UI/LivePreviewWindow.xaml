@@ -36,7 +36,7 @@
         <!-- 0. Preview Settings Button -->
         <Button Grid.Row="0"
                 Content="⚙ Settings"
-                Command="{Binding OpenPreviewSettingsPopupCommand}"
+                Command="{Binding PreviewSettings.OpenPreviewSettingsPopupCommand}"
                 Style="{StaticResource DarkButton}"
                 FontSize="11.5"
                 FontWeight="SemiBold"
@@ -44,7 +44,7 @@
                 Margin="0,0,0,8"/>
 
         <!-- 1. Global Values Block -->
-        <controls:GlobalValuesPanel Grid.Row="1"/>
+        <controls:GlobalValuesPanel Grid.Row="1" DataContext="{Binding GlobalValues}"/>
 
         <!-- 2. Layers Container Card -->
         <Border Grid.Row="2"
@@ -273,6 +273,7 @@
 
     <!-- ================= IN-WINDOW PREVIEW SETTINGS POPUP MODAL ================= -->
     <modals:PreviewSettingsModal x:Name="PreviewSettingsPopupOverlay"
+                                 DataContext="{Binding PreviewSettings}"
                                  Visibility="{Binding IsPreviewSettingsPopupOpen, Converter={StaticResource BoolToVis}}"/>
   </Grid>
 </Window>

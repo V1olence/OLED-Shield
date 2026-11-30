@@ -94,22 +94,42 @@ public sealed class OverlayEndToEndTests {
       VerifyStrictConfigIsolation(configStore.ConfigFilePath, repo.GetProfileConfigPath("Default"));
 
       var vm = new SettingsViewModel(engine, multiMonitorStub, maskSource, configStore);
+      var bindingErrors = new List<string>();
+      var bindingListener = new DelegateBindingTraceListener(msg => bindingErrors.Add(msg));
+      PresentationTraceSources.Refresh();
+      PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
+      PresentationTraceSources.DataBindingSource.Listeners.Add(bindingListener);
+
       var settingsWin = new SettingsWindow(vm);
       settingsWin.Show();
 
-      VerifySettingsPopupPersistence(vm, configStore);
-      VerifyMultiProfileLifecycle(vm, engine, repo, renderer, configStore, externalAssetsDir);
-      VerifyLivePreviewAndUndoRedo(vm, engine, repo, settingsWin, customBgPng);
-      VerifyMonitorSwitchScaling(vm, engine, settingsWin);
-      VerifyGpuNonBlendingAndHistogram(renderer, maskSource, externalAssetsDir);
-      VerifyIndependentLayersAndZeroAlloc(
-          vm, engine, repo, renderer, defaultBakedPngPath);
-      VerifyStressAndLazyGpuStandby(
-          vm, engine, repo, renderer, settingsWin, winEventMonitorProd,
-          realMonitorService, primary, maskSource, tempRoot, externalAssetsDir);
-      VerifyRepeatedToggleMemoryStability(engine);
+      try {
+        VerifySettingsPopupPersistence(vm, configStore);
+        VerifyMultiProfileLifecycle(vm, engine, repo, renderer, configStore, externalAssetsDir);
+        VerifyLivePreviewAndUndoRedo(vm, engine, repo, settingsWin, customBgPng);
+        VerifyMonitorSwitchScaling(vm, engine, settingsWin);
+        VerifyGpuNonBlendingAndHistogram(renderer, maskSource, externalAssetsDir);
+        VerifyIndependentLayersAndZeroAlloc(
+            vm, engine, repo, renderer, defaultBakedPngPath);
+        VerifyStressAndLazyGpuStandby(
+            vm, engine, repo, renderer, settingsWin, winEventMonitorProd,
+            realMonitorService, primary, maskSource, tempRoot, externalAssetsDir);
+        VerifyRepeatedToggleMemoryStability(engine);
 
-      settingsWin.Close();
+        vm.About.OpenAboutPopupCommand.Execute(null);
+        settingsWin.UpdateLayout();
+        vm.About.OpenThirdPartyLicensesPopupCommand.Execute(null);
+        settingsWin.UpdateLayout();
+        vm.About.CloseThirdPartyLicensesPopupCommand.Execute(null);
+        vm.About.CloseAboutPopupCommand.Execute(null);
+
+        Assert.True(
+            bindingErrors.All(err => err.Contains("target element is 'ComboBoxItem'", StringComparison.Ordinal)),
+            string.Join(Environment.NewLine, bindingErrors));
+        settingsWin.Close();
+      } finally {
+        PresentationTraceSources.DataBindingSource.Listeners.Remove(bindingListener);
+      }
     } finally {
       try { Directory.Delete(tempRoot, recursive: true); } catch { /* Best effort */ }
       try { Directory.Delete(externalAssetsDir, recursive: true); } catch { /* Best effort */ }
@@ -200,17 +220,17 @@ public sealed class OverlayEndToEndTests {
   }
 
   private static void VerifySettingsPopupPersistence(SettingsViewModel vm, JsonConfigStore configStore) {
-    vm.OpenSettingsPopupCommand.Execute(null);
-    Assert.True(vm.IsSettingsPopupOpen);
+    vm.AppSettings.OpenSettingsPopupCommand.Execute(null);
+    Assert.True(vm.AppSettings.IsSettingsPopupOpen);
 
-    vm.StartMinimizedToTray = false;
-    vm.MinimizeToTrayOnClose = false;
+    vm.AppSettings.StartMinimizedToTray = false;
+    vm.AppSettings.MinimizeToTrayOnClose = false;
 
     AppConfig reloaded = configStore.Load();
     Assert.False(reloaded.StartMinimizedToTray);
     Assert.False(reloaded.MinimizeToTrayOnClose);
 
-    vm.CloseSettingsPopupCommand.Execute(null);
+    vm.AppSettings.CloseSettingsPopupCommand.Execute(null);
   }
 
   private static void VerifyMultiProfileLifecycle(
@@ -223,12 +243,12 @@ public sealed class OverlayEndToEndTests {
     string gamingBoxPng = Path.Combine(externalAssetsDir, "gaming_hud_box.png");
     SampleMaskGenerator.GenerateSolidBarMaskPng(gamingBoxPng, 300, 300, alpha: 1.0);
 
-    vm.OpenCreateProfilePopupCommand.Execute(null);
-    vm.ProposedProfileName = "Gaming";
-    vm.CopyLayersFromCurrentProfile = false;
-    vm.ConfirmProfilePopupCommand.Execute(null);
+    vm.Profiles.OpenCreateProfilePopupCommand.Execute(null);
+    vm.Profiles.ProposedProfileName = "Gaming";
+    vm.Profiles.CopyLayersFromCurrentProfile = false;
+    vm.Profiles.ConfirmProfilePopupCommand.Execute(null);
 
-    Assert.Equal("Gaming", vm.ActiveProfileName);
+    Assert.Equal("Gaming", vm.Profiles.ActiveProfileName);
     Assert.True(Directory.Exists(repo.GetProfileDirectory("Gaming")));
 
     DimmingProfile gamingEdit = engine.EnterEditMode();
@@ -257,13 +277,13 @@ public sealed class OverlayEndToEndTests {
     int bakeGenBefore = engine.BakeGeneration;
     int directLoadsBefore = engine.DirectBakedFileLoadCount;
 
-    vm.SelectedProfileName = "Default";
-    Assert.Equal("Default", vm.ActiveProfileName);
+    vm.Profiles.SelectedProfileName = "Default";
+    Assert.Equal("Default", vm.Profiles.ActiveProfileName);
     Assert.Equal(bakeGenBefore, engine.BakeGeneration);
     Assert.Equal(directLoadsBefore + 1, engine.DirectBakedFileLoadCount);
     Assert.Equal(0, engine.LoadedEditLayerBitmapCount);
 
-    vm.SelectedProfileName = "Gaming";
+    vm.Profiles.SelectedProfileName = "Gaming";
     (_, _, _, float aGamingReloaded) = renderer.ReadBakedPixelForSelfTest(40, 40);
     Assert.Equal(bakeGenBefore, engine.BakeGeneration);
     Assert.Equal(directLoadsBefore + 2, engine.DirectBakedFileLoadCount);
@@ -275,21 +295,21 @@ public sealed class OverlayEndToEndTests {
     Assert.Equal(@"\\.\DISPLAY_4K", afterSwitch.TargetMonitorDeviceName);
     Assert.Equal("Gaming", afterSwitch.ActiveProfileName);
 
-    vm.OpenRenameProfilePopupCommand.Execute(null);
-    vm.ProposedProfileName = "Cinema";
-    vm.ConfirmProfilePopupCommand.Execute(null);
-    Assert.Equal("Cinema", vm.ActiveProfileName);
+    vm.Profiles.OpenRenameProfilePopupCommand.Execute(null);
+    vm.Profiles.ProposedProfileName = "Cinema";
+    vm.Profiles.ConfirmProfilePopupCommand.Execute(null);
+    Assert.Equal("Cinema", vm.Profiles.ActiveProfileName);
     Assert.False(Directory.Exists(repo.GetProfileDirectory("Gaming")));
     Assert.True(File.Exists(repo.GetBakedOverlayPath("Cinema")));
     Assert.True(File.Exists(Path.Combine(repo.GetMasksDirectory("Cinema"), "gaming_hud_box.png")));
 
-    vm.OpenDeleteProfilePopupCommand.Execute(null);
-    vm.ConfirmProfilePopupCommand.Execute(null);
-    Assert.Equal("Default", vm.ActiveProfileName);
+    vm.Profiles.OpenDeleteProfilePopupCommand.Execute(null);
+    vm.Profiles.ConfirmProfilePopupCommand.Execute(null);
+    Assert.Equal("Default", vm.Profiles.ActiveProfileName);
     Assert.False(Directory.Exists(repo.GetProfileDirectory("Cinema")));
 
-    vm.StartMinimizedToTray = true;
-    vm.MinimizeToTrayOnClose = true;
+    vm.AppSettings.StartMinimizedToTray = true;
+    vm.AppSettings.MinimizeToTrayOnClose = true;
   }
 
   private static void VerifyLivePreviewAndUndoRedo(
@@ -299,7 +319,7 @@ public sealed class OverlayEndToEndTests {
       SettingsWindow settingsWin,
       string customBgPng) {
     vm.IsOverlayEnabled = false;
-    vm.SetPreviewBackgroundPath(customBgPng);
+    vm.Editor.SetPreviewBackgroundPath(customBgPng);
     vm.EnterEditModeCommand.Execute(null);
 
     LivePreviewWindow previewWin = settingsWin.ActiveLivePreviewWindow
@@ -312,42 +332,42 @@ public sealed class OverlayEndToEndTests {
     Assert.True(previewWin.Canvas.HasLoadedBackgroundInMemory);
     Assert.Equal(3, previewWin.Canvas.LastRenderedLayerCount);
 
-    LayerItemViewModel topEditLayer = vm.EditLayers[0];
+    LayerItemViewModel topEditLayer = vm.Editor.EditLayers[0];
     Assert.Equal(MaskChannelMode.AlphaChannel, topEditLayer.ChannelMode);
     topEditLayer.DisplayFeatherSizePx = 84;
     Assert.True(topEditLayer.OverrideFeatherSize);
     Assert.False(topEditLayer.OverrideFeatherStrength);
 
-    Guid firstIdBeforeMove = vm.EditLayers[0].Id;
-    vm.MoveEditLayer(0, 1);
-    Assert.Equal(firstIdBeforeMove, vm.EditLayers[1].Id);
+    Guid firstIdBeforeMove = vm.Editor.EditLayers[0].Id;
+    vm.Editor.MoveEditLayer(0, 1);
+    Assert.Equal(firstIdBeforeMove, vm.Editor.EditLayers[1].Id);
     Assert.Equal(firstIdBeforeMove, engine.WorkingEditProfile!.Layers[1].Id);
 
-    LayerItemViewModel layerToDelete = vm.EditLayers[0];
+    LayerItemViewModel layerToDelete = vm.Editor.EditLayers[0];
     Guid deletedLayerId = layerToDelete.Id;
-    int countBeforeDelete = vm.EditLayers.Count;
+    int countBeforeDelete = vm.Editor.EditLayers.Count;
 
-    vm.RemoveLayer(layerToDelete);
-    Assert.Equal(countBeforeDelete - 1, vm.EditLayers.Count);
-    Assert.DoesNotContain(vm.EditLayers, l => l.Id == deletedLayerId);
+    vm.Editor.RemoveLayer(layerToDelete);
+    Assert.Equal(countBeforeDelete - 1, vm.Editor.EditLayers.Count);
+    Assert.DoesNotContain(vm.Editor.EditLayers, l => l.Id == deletedLayerId);
 
-    vm.UndoEdit();
-    Assert.Equal(countBeforeDelete, vm.EditLayers.Count);
-    Assert.Equal(deletedLayerId, vm.EditLayers[0].Id);
+    vm.Editor.UndoEdit();
+    Assert.Equal(countBeforeDelete, vm.Editor.EditLayers.Count);
+    Assert.Equal(deletedLayerId, vm.Editor.EditLayers[0].Id);
 
-    vm.RedoEdit();
-    Assert.Equal(countBeforeDelete - 1, vm.EditLayers.Count);
-    vm.UndoEdit();
+    vm.Editor.RedoEdit();
+    Assert.Equal(countBeforeDelete - 1, vm.Editor.EditLayers.Count);
+    vm.Editor.UndoEdit();
 
     for (int step = 1; step <= 25; step++) {
-      vm.EditGlobalDimmingPercent = 10 + step;
+      vm.Editor.GlobalValues.EditGlobalDimmingPercent = 10 + step;
     }
-    Assert.Equal(20, vm.UndoHistoryCount);
+    Assert.Equal(20, vm.Editor.UndoHistoryCount);
     for (int step = 0; step < 20; step++) {
-      vm.UndoEdit();
+      vm.Editor.UndoEdit();
     }
-    Assert.Equal(0, vm.UndoHistoryCount);
-    Assert.Equal(20, vm.RedoHistoryCount);
+    Assert.Equal(0, vm.Editor.UndoHistoryCount);
+    Assert.Equal(20, vm.Editor.RedoHistoryCount);
 
     LivePreviewCanvas capturedCanvasRef = previewWin.Canvas;
     settingsWin.CloseLivePreviewWindow();
@@ -359,7 +379,7 @@ public sealed class OverlayEndToEndTests {
     Assert.Equal("preview_background.png", repo.GetActive().PreviewBackgroundImagePath, ignoreCase: true);
     Assert.True(File.Exists(expectedBgPath));
 
-    vm.ClearPreviewBackgroundCommand.Execute(null);
+    vm.Editor.ClearPreviewBackgroundCommand.Execute(null);
     Assert.Null(repo.GetActive().PreviewBackgroundImagePath);
     Assert.False(File.Exists(expectedBgPath));
   }
@@ -371,7 +391,7 @@ public sealed class OverlayEndToEndTests {
     vm.IsOverlayEnabled = true;
     int bakeGenBefore = engine.BakeGeneration;
 
-    vm.SelectedMonitor = vm.AvailableMonitors.First(m => m.DeviceName == @"\\.\DISPLAY_QHD");
+    vm.AppSettings.SelectedMonitor = vm.AppSettings.AvailableMonitors.First(m => m.DeviceName == @"\\.\DISPLAY_QHD");
     Assert.Equal(2560, engine.ActiveMonitor.Width);
     Assert.Equal(1440, engine.ActiveMonitor.Height);
     Assert.True(engine.BakeGeneration > bakeGenBefore);
@@ -382,14 +402,14 @@ public sealed class OverlayEndToEndTests {
     Assert.Equal(2080, minimapSummary.OffsetX);
     Assert.Equal(973, minimapSummary.OffsetY);
 
-    vm.SelectedMonitor = vm.AvailableMonitors.First(m => m.DeviceName == @"\\.\DISPLAY_4K");
+    vm.AppSettings.SelectedMonitor = vm.AppSettings.AvailableMonitors.First(m => m.DeviceName == @"\\.\DISPLAY_4K");
     Assert.Equal(3120, minimapSummary.OffsetX);
     Assert.Equal(1460, minimapSummary.OffsetY);
     Assert.Equal(0, engine.LoadedEditLayerBitmapCount);
 
     vm.EnterEditModeCommand.Execute(null);
     Assert.True(settingsWin.IsLivePreviewWindowOpen);
-    vm.BakeOverlayCommand.Execute(null);
+    vm.Editor.BakeOverlayCommand.Execute(null);
     Assert.False(settingsWin.IsLivePreviewWindowOpen);
     Assert.False(engine.IsEditMode);
     Assert.Equal(0, engine.LoadedEditLayerBitmapCount);
@@ -497,21 +517,21 @@ public sealed class OverlayEndToEndTests {
       string defaultBakedPngPath) {
     renderer.Resize(3840, 2160);
     vm.EnterEditModeCommand.Execute(null);
-    vm.EditUseIndependentLayers = true;
-    vm.EditLinkHoverDelays = true;
-    vm.EditHoverFadeOutDelayMs = 100;
-    Assert.Equal(100, vm.EditHoverFadeInDelayMs);
+    vm.Editor.GlobalValues.EditUseIndependentLayers = true;
+    vm.Editor.GlobalValues.EditLinkHoverDelays = true;
+    vm.Editor.GlobalValues.EditHoverFadeOutDelayMs = 100;
+    Assert.Equal(100, vm.Editor.GlobalValues.EditHoverFadeInDelayMs);
 
-    vm.EditLinkHoverDelays = false;
-    vm.EditHoverFadeInDelayMs = 200;
-    vm.EditHoverFadeDurationMs = 300;
-    Assert.Equal(100, vm.EditHoverFadeOutDelayMs);
-    Assert.Equal(200, vm.EditHoverFadeInDelayMs);
+    vm.Editor.GlobalValues.EditLinkHoverDelays = false;
+    vm.Editor.GlobalValues.EditHoverFadeInDelayMs = 200;
+    vm.Editor.GlobalValues.EditHoverFadeDurationMs = 300;
+    Assert.Equal(100, vm.Editor.GlobalValues.EditHoverFadeOutDelayMs);
+    Assert.Equal(200, vm.Editor.GlobalValues.EditHoverFadeInDelayMs);
 
-    vm.EditLayers.First(l => l.Name == "Minimap").IgnoreHover = true;
-    Guid taskbarId = vm.EditLayers.First(l => l.Name == "Taskbar").Id;
+    vm.Editor.EditLayers.First(l => l.Name == "Minimap").IgnoreHover = true;
+    Guid taskbarId = vm.Editor.EditLayers.First(l => l.Name == "Taskbar").Id;
 
-    vm.BakeOverlayCommand.Execute(null);
+    vm.Editor.BakeOverlayCommand.Execute(null);
     Assert.True(engine.HasIndependentLayers);
     Assert.False(engine.HasBakedTexture);
     Assert.False(File.Exists(defaultBakedPngPath));
@@ -566,8 +586,8 @@ public sealed class OverlayEndToEndTests {
     }
 
     vm.EnterEditModeCommand.Execute(null);
-    vm.EditUseIndependentLayers = false;
-    vm.BakeOverlayCommand.Execute(null);
+    vm.Editor.GlobalValues.EditUseIndependentLayers = false;
+    vm.Editor.BakeOverlayCommand.Execute(null);
 
     int commitsBefore = renderer.CompositionCommitCount;
     for (int iter = 0; iter < 100; iter++) {
@@ -602,10 +622,10 @@ public sealed class OverlayEndToEndTests {
     SampleMaskGenerator.GenerateSolidBarMaskPng(hudHotbar4K, 1400, 110, alpha: 0.92);
     SampleMaskGenerator.GenerateRoundedHudMaskPng(hudQuest4K, 420, 260, cornerRadius: 20);
 
-    vm.OpenCreateProfilePopupCommand.Execute(null);
-    vm.ProposedProfileName = "Hud4KStress";
-    vm.CopyLayersFromCurrentProfile = false;
-    vm.ConfirmProfilePopupCommand.Execute(null);
+    vm.Profiles.OpenCreateProfilePopupCommand.Execute(null);
+    vm.Profiles.ProposedProfileName = "Hud4KStress";
+    vm.Profiles.CopyLayersFromCurrentProfile = false;
+    vm.Profiles.ConfirmProfilePopupCommand.Execute(null);
 
     DimmingProfile stressEditInit = engine.EnterEditMode();
     stressEditInit.Layers.AddRange([
@@ -619,12 +639,12 @@ public sealed class OverlayEndToEndTests {
     long vramAfterWarmupCycle = 0;
     var trackedPreviewWins = new List<WeakReference<LivePreviewWindow>>();
     for (int cycle = 1; cycle <= 20; cycle++) {
-      vm.SelectedProfileName = "Default";
-      vm.SelectedProfileName = "Hud4KStress";
+      vm.Profiles.SelectedProfileName = "Default";
+      vm.Profiles.SelectedProfileName = "Hud4KStress";
       vm.EnterEditModeCommand.Execute(null);
       TrackWeakPreview(settingsWin, trackedPreviewWins);
-      vm.EditGlobalFeatherSizePx = 20 + (cycle % 16);
-      vm.BakeOverlayCommand.Execute(null);
+      vm.Editor.GlobalValues.EditGlobalFeatherSizePx = 20 + (cycle % 16);
+      vm.Editor.BakeOverlayCommand.Execute(null);
       renderer.Resize(3840, 2160);
 
       Assert.Equal(0, engine.LoadedEditLayerBitmapCount);
@@ -718,5 +738,24 @@ public sealed class OverlayEndToEndTests {
     Assert.True(
         managedAfter - managedBefore < 1024 * 1024,
         $"Managed memory grew by {(managedAfter - managedBefore) / 1024.0:F1} KB across 40 overlay toggle cycles.");
+  }
+
+  private sealed class DelegateBindingTraceListener(Action<string> onError) : TraceListener {
+    private readonly System.Text.StringBuilder _buffer = new();
+
+    public override void Write(string? message) {
+      if (!string.IsNullOrEmpty(message)) {
+        _buffer.Append(message);
+      }
+    }
+
+    public override void WriteLine(string? message) {
+      _buffer.Append(message);
+      string full = _buffer.ToString();
+      _buffer.Clear();
+      if (!string.IsNullOrWhiteSpace(full)) {
+        onError(full);
+      }
+    }
   }
 }

@@ -82,28 +82,24 @@ public partial class SettingsWindow : Window {
       return;
     }
 
-    _livePreviewWindow = new LivePreviewWindow(_viewModel);
+    _livePreviewWindow = new LivePreviewWindow(_viewModel.Editor);
     _livePreviewWindow.Closed += (_, _) => {
       _livePreviewWindow = null;
-      _viewModel.IsLivePreviewOpen = false;
       // Defer compaction & working-set trim until Close() unwinds and WPF MediaContext frees native window buffers.
       Infrastructure.MemoryOptimizer.ScheduleDeferredCompactAndTrim(Dispatcher, trimWorkingSet: true, delayMs: 220);
     };
 
-    _viewModel.IsLivePreviewOpen = true;
     _livePreviewWindow.Show();
     _livePreviewWindow.Activate();
   }
 
   public void CloseLivePreviewWindow() {
     if (_livePreviewWindow is null) {
-      _viewModel.IsLivePreviewOpen = false;
       return;
     }
 
     LivePreviewWindow toClose = _livePreviewWindow;
     _livePreviewWindow = null;
-    _viewModel.IsLivePreviewOpen = false;
     toClose.Close();
   }
 
@@ -120,32 +116,32 @@ public partial class SettingsWindow : Window {
   }
 
   private void Window_PreviewKeyDown(object sender, KeyEventArgs e) {
-    if (!_viewModel.IsCapturingHotkey) {
-      if (_viewModel.IsProfilePopupOpen) {
+    if (!_viewModel.AppSettings.IsCapturingHotkey) {
+      if (_viewModel.Profiles.IsProfilePopupOpen) {
         if (e.Key == Key.Escape) {
-          _viewModel.IsProfilePopupOpen = false;
+          _viewModel.Profiles.IsProfilePopupOpen = false;
           e.Handled = true;
         } else if (e.Key == Key.Enter) {
-          _viewModel.ConfirmProfilePopup();
+          _viewModel.Profiles.ConfirmProfilePopup();
           e.Handled = true;
         }
         return;
       }
 
-      if (e.Key == Key.Escape && _viewModel.IsSettingsPopupOpen) {
-        _viewModel.IsSettingsPopupOpen = false;
+      if (e.Key == Key.Escape && _viewModel.AppSettings.IsSettingsPopupOpen) {
+        _viewModel.AppSettings.IsSettingsPopupOpen = false;
         e.Handled = true;
         return;
       }
 
-      if (e.Key == Key.Escape && _viewModel.IsThirdPartyLicensesPopupOpen) {
-        _viewModel.IsThirdPartyLicensesPopupOpen = false;
+      if (e.Key == Key.Escape && _viewModel.About.IsThirdPartyLicensesPopupOpen) {
+        _viewModel.About.IsThirdPartyLicensesPopupOpen = false;
         e.Handled = true;
         return;
       }
 
-      if (e.Key == Key.Escape && _viewModel.IsAboutPopupOpen) {
-        _viewModel.IsAboutPopupOpen = false;
+      if (e.Key == Key.Escape && _viewModel.About.IsAboutPopupOpen) {
+        _viewModel.About.IsAboutPopupOpen = false;
         e.Handled = true;
       }
       return;
@@ -155,7 +151,7 @@ public partial class SettingsWindow : Window {
     Key key = e.Key == Key.System ? e.SystemKey : e.Key;
 
     if (key == Key.Escape) {
-      _viewModel.CancelHotkeyCapture();
+      _viewModel.AppSettings.CancelHotkeyCapture();
       return;
     }
 
@@ -168,7 +164,7 @@ public partial class SettingsWindow : Window {
 
     ModifierKeys wpfMods = Keyboard.Modifiers;
     if (wpfMods == ModifierKeys.None && key is Key.Back or Key.Delete) {
-      _viewModel.CommitCapturedHotkey(HotkeyBinding.Empty);
+      _viewModel.AppSettings.CommitCapturedHotkey(HotkeyBinding.Empty);
       return;
     }
 
@@ -187,6 +183,6 @@ public partial class SettingsWindow : Window {
       return;
     }
 
-    _viewModel.CommitCapturedHotkey(new HotkeyBinding(mods, virtualKey, key.ToString()));
+    _viewModel.AppSettings.CommitCapturedHotkey(new HotkeyBinding(mods, virtualKey, key.ToString()));
   }
 }

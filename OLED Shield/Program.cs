@@ -19,6 +19,14 @@ public static class Program {
         name: @"Local\OledShield_DynamicDimmingOverlay_SingleInstance",
         out bool createdNew);
 
+    if (!createdNew && args.Contains("--restart", StringComparer.OrdinalIgnoreCase)) {
+      try {
+        createdNew = singleInstanceMutex.WaitOne(TimeSpan.FromSeconds(3));
+      } catch (AbandonedMutexException) {
+        createdNew = true;
+      }
+    }
+
     if (!createdNew) {
       System.Windows.MessageBox.Show(
           "OLED Dynamic Screen Dimming Helper is already running in the system tray.",

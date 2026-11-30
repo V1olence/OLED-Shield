@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using OledShield.UI.Preview;
+using OledShield.UI.ViewModels;
 
 namespace OledShield.UI;
 
@@ -59,7 +60,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
   private Rect _cachedClipRect;
   private RectangleGeometry? _cachedClipGeometry;
 
-  private SettingsViewModel? _viewModel;
+  private ILivePreviewSurfaceHost? _viewModel;
   private bool _suppressSelectionRebuild;
   private bool _isApplyingInteractiveDrag;
 
@@ -151,7 +152,7 @@ public sealed class LivePreviewCanvas : FrameworkElement, IDisposable {
     }
   }
 
-  public void AttachViewModel(SettingsViewModel viewModel) {
+  public void AttachViewModel(ILivePreviewSurfaceHost viewModel) {
     _viewModel = viewModel;
     RefreshPreview();
   }

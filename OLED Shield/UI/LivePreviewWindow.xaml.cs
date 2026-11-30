@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using OledShield.UI.ViewModels;
 
 namespace OledShield.UI;
 
@@ -13,7 +14,7 @@ namespace OledShield.UI;
 /// freeing all downscaled preview thumbnails and GPU editing buffers from RAM and VRAM.
 /// </summary>
 public partial class LivePreviewWindow : Window {
-  private readonly SettingsViewModel _viewModel;
+  private readonly OverlayEditorViewModel _viewModel;
   private bool _suppressScrollSync;
 
   private LayerItemViewModel? _reorderCandidateLayer;
@@ -21,7 +22,7 @@ public partial class LivePreviewWindow : Window {
   private bool _isReorderingLayer;
   private bool _isSliderUndoBatchOpen;
 
-  public LivePreviewWindow(SettingsViewModel viewModel) {
+  public LivePreviewWindow(OverlayEditorViewModel viewModel) {
     ArgumentNullException.ThrowIfNull(viewModel);
     _viewModel = viewModel;
     DataContext = _viewModel;
@@ -161,8 +162,8 @@ public partial class LivePreviewWindow : Window {
   }
 
   private void Window_PreviewKeyDown(object sender, KeyEventArgs e) {
-    if (e.Key == Key.Escape && _viewModel.IsPreviewSettingsPopupOpen) {
-      _viewModel.IsPreviewSettingsPopupOpen = false;
+    if (e.Key == Key.Escape && _viewModel.PreviewSettings.IsPreviewSettingsPopupOpen) {
+      _viewModel.PreviewSettings.IsPreviewSettingsPopupOpen = false;
       e.Handled = true;
       return;
     }
