@@ -1,0 +1,53 @@
+<UserControl x:Class="OledShield.UI.Modals.GplLicenseModal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OledShield.UI.Controls">
+  <controls:ModalDialog Title="GNU General Public License v3.0"
+                        DialogWidth="580"
+                        CloseCommand="{Binding CloseGplLicensePopupCommand}">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <!-- License Text -->
+      <Border Grid.Row="0"
+              Background="{StaticResource SurfaceInputBrush}"
+              BorderBrush="{StaticResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="7"
+              Padding="12,10"
+              Margin="0,0,0,14">
+        <ScrollViewer MaxHeight="340"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+          <TextBlock Text="{Binding GplLicenseText}"
+                     FontFamily="Consolas"
+                     FontSize="11.5"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     TextWrapping="Wrap"/>
+        </ScrollViewer>
+      </Border>
+
+      <!-- Popup Footer -->
+      <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0"
+                   Text="GPL-3.0-or-later"
+                   Style="{StaticResource SubLabel}"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis"
+                   Margin="0,0,12,0"/>
+        <Button Grid.Column="1"
+                Content="Close"
+                Command="{Binding CloseGplLicensePopupCommand}"
+                Style="{StaticResource AccentButton}"
+                Padding="18,6"/>
+      </Grid>
+    </Grid>
+  </controls:ModalDialog>
+</UserControl>

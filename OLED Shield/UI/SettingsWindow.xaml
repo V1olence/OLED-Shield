@@ -399,7 +399,10 @@
         <modals:AboutModal x:Name="AboutPopupOverlay"
                            DataContext="{Binding About}"
                            Visibility="{Binding IsAboutPopupOpen, Converter={StaticResource BoolToVis}}"/>
-        <modals:ThirdPartyLicensesModal x:Name="ThirdPartyLicensesPopupOverlay"
+        <modals:GplLicenseModal x:Name="GplLicensePopupOverlay"
+                            DataContext="{Binding About}"
+                            Visibility="{Binding IsGplLicensePopupOpen, Converter={StaticResource BoolToVis}}"/>
+    <modals:ThirdPartyLicensesModal x:Name="ThirdPartyLicensesPopupOverlay"
                                         DataContext="{Binding About}"
                                         Visibility="{Binding IsThirdPartyLicensesPopupOpen, Converter={StaticResource BoolToVis}}"/>
     </Grid>

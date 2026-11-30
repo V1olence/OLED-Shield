@@ -1,6 +1,10 @@
 OLED Shield - Third-Party Software Notices and Licenses
 ===========================================================
 
+OLED Shield itself is licensed under the GNU General Public License v3.0 or
+later (GPL-3.0-or-later). See the LICENSE file or the "GPL-3.0 License" button
+in the About window for the full text.
+
 This application incorporates third-party open-source software components.
 The following notices and licenses apply to those components.
 
@@ -134,3 +138,24 @@ https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
 - Microsoft.Windows.CsWin32 (v0.3.371) - MIT License
   Copyright (c) Microsoft Corporation. All rights reserved.
   https://github.com/microsoft/CsWin32
+
+- Microsoft.Windows.SDK.Win32Metadata (v71.0.45-preview) - MIT License
+  Microsoft.Windows.WDK.Win32Metadata (v0.13.25-experimental) - MIT License
+  Microsoft.Windows.SDK.Win32Docs (v0.1.42-alpha) - MIT License
+  Copyright (c) Microsoft Corporation. All rights reserved.
+  Transitive dependencies of CsWin32. The Win32 API metadata is used at build
+  time to generate the P/Invoke source code compiled into the application.
+  https://github.com/microsoft/win32metadata
+  https://github.com/microsoft/win32metadata/blob/main/LICENSE
+
+- Microsoft.NET.ILLink.Tasks (v10.0.15) - MIT License
+  Copyright (c) .NET Foundation and Contributors
+  Build-time publish/trimming tooling; not redistributed.
+  https://github.com/dotnet/runtime
+
+The MIT License text reproduced in section 4 applies to all build-time
+components listed above.
+
+Test-only dependencies (Microsoft.NET.Test.Sdk, xunit, xunit.runner.visualstudio)
+are used solely by the OLED Shield.Tests project and are not distributed with
+the application.

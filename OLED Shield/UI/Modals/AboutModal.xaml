@@ -28,6 +28,20 @@
                      Foreground="{StaticResource TextSecondaryBrush}"
                      LineHeight="18"
                      TextWrapping="Wrap"/>
+          <Border Height="1"
+                  Background="{StaticResource BorderSubtleBrush}"
+                  Margin="0,12,0,10"/>
+          <TextBlock Text="{Binding CopyrightText}"
+                     FontSize="11.5"
+                     FontWeight="SemiBold"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding LicenseNoticeText}"
+                     FontSize="11.5"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     LineHeight="17"
+                     TextWrapping="Wrap"
+                     Margin="0,4,0,0"/>
         </StackPanel>
       </Border>
 
@@ -35,15 +49,22 @@
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <Button Grid.Column="0"
+                Content="GPL-3.0 License"
+                Command="{Binding OpenGplLicensePopupCommand}"
+                Style="{StaticResource DarkButton}"
+                Padding="12,6"/>
+        <Button Grid.Column="1"
                 Content="Third-Party Licenses"
                 Command="{Binding OpenThirdPartyLicensesPopupCommand}"
                 Style="{StaticResource DarkButton}"
-                Padding="12,6"/>
-        <Button Grid.Column="2"
+                Padding="12,6"
+                Margin="8,0,0,0"/>
+        <Button Grid.Column="3"
                 Content="Close"
                 Command="{Binding CloseAboutPopupCommand}"
                 Style="{StaticResource AccentButton}"

@@ -52,6 +52,9 @@ public partial class SettingsWindow : Window {
     if (AboutPopupOverlay.Visibility == Visibility.Visible) {
       popupMinHeight = Math.Max(popupMinHeight, AboutPopupOverlay.DesiredSize.Height);
     }
+    if (GplLicensePopupOverlay.Visibility == Visibility.Visible) {
+      popupMinHeight = Math.Max(popupMinHeight, GplLicensePopupOverlay.DesiredSize.Height);
+    }
     if (ThirdPartyLicensesPopupOverlay.Visibility == Visibility.Visible) {
       popupMinHeight = Math.Max(popupMinHeight, ThirdPartyLicensesPopupOverlay.DesiredSize.Height);
     }
@@ -130,6 +133,12 @@ public partial class SettingsWindow : Window {
 
       if (e.Key == Key.Escape && _viewModel.AppSettings.IsSettingsPopupOpen) {
         _viewModel.AppSettings.IsSettingsPopupOpen = false;
+        e.Handled = true;
+        return;
+      }
+
+      if (e.Key == Key.Escape && _viewModel.About.IsGplLicensePopupOpen) {
+        _viewModel.About.IsGplLicensePopupOpen = false;
         e.Handled = true;
         return;
       }
