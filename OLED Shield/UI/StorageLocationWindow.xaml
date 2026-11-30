@@ -1,0 +1,300 @@
+<Window x:Class="OledShield.UI.StorageLocationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="OLED Shield — Setup"
+        Icon="pack://application:,,,/OLED Shield;component/Assets/app.ico"
+        Width="540"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource SurfaceWindowBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        FontFamily="Segoe UI">
+  <Window.Resources>
+    <Style x:Key="OptionCardBorderStyle" TargetType="Border">
+      <Setter Property="Background" Value="{StaticResource SurfaceCardBrush}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="12,10"/>
+      <Setter Property="Margin" Value="0,0,0,8"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+  </Window.Resources>
+
+  <Border Padding="20,18,20,18">
+    <StackPanel>
+      <TextBlock Text="Choose Data Storage Location"
+                 FontSize="16"
+                 FontWeight="SemiBold"
+                 Foreground="{StaticResource TextHeadingBrush}"
+                 Margin="0,0,0,4"/>
+      <TextBlock Text="Select where OLED Shield will store your settings (config.json), profiles, baked overlays, and PNG masks."
+                 FontSize="12"
+                 Foreground="{StaticResource TextMutedBrush}"
+                 TextWrapping="Wrap"
+                 Margin="0,0,0,14"/>
+
+      <!-- Existing AppData notice -->
+      <Border x:Name="ExistingAppDataBanner"
+              Visibility="Collapsed"
+              Background="{StaticResource SurfaceBadgeBrush}"
+              BorderBrush="{StaticResource OverrideAccentBrush}"
+              BorderThickness="2,1,1,1"
+              CornerRadius="6"
+              Padding="11,8"
+              Margin="0,0,0,12">
+        <TextBlock Text="Existing settings were found in AppData\Local\OLED Shield. Select AppData Local below to keep using them, or pick a new folder."
+                   FontSize="12"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   TextWrapping="Wrap"/>
+      </Border>
+
+      <!-- Option 1: AppData Local -->
+      <Border x:Name="AppDataCard"
+              Style="{StaticResource OptionCardBorderStyle}"
+              MouseLeftButtonDown="AppDataCard_MouseLeftButtonDown">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <RadioButton x:Name="AppDataRadio"
+                       GroupName="StorageOption"
+                       IsChecked="True"
+                       VerticalAlignment="Top"
+                       Margin="0,2,0,0"
+                       Checked="OptionRadio_Checked"/>
+          <StackPanel Grid.Column="2">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+              <TextBlock Text="AppData Local"
+                         FontSize="13"
+                         FontWeight="SemiBold"
+                         Foreground="{StaticResource TextHeadingBrush}"/>
+              <Border Background="{StaticResource SurfaceBadgeBrush}"
+                      BorderBrush="{StaticResource BorderBadgeBrush}"
+                      BorderThickness="1"
+                      CornerRadius="4"
+                      Padding="6,1"
+                      Margin="8,0,0,0"
+                      VerticalAlignment="Center">
+                <TextBlock Text="Recommended"
+                           FontSize="10.5"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource AccentBrush}"/>
+              </Border>
+              <Border x:Name="ExistingDataBadge"
+                      Visibility="Collapsed"
+                      Background="#06281E"
+                      BorderBrush="#065F46"
+                      BorderThickness="1"
+                      CornerRadius="4"
+                      Padding="6,1"
+                      Margin="6,0,0,0"
+                      VerticalAlignment="Center">
+                <TextBlock Text="Existing Data Found"
+                           FontSize="10.5"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource SuccessBrush}"/>
+              </Border>
+            </StackPanel>
+            <TextBlock Text="Standard Windows per-user folder. Hidden from Documents, always writable."
+                       FontSize="12"
+                       Foreground="{StaticResource TextMutedBrush}"
+                       TextWrapping="Wrap"/>
+            <TextBlock x:Name="AppDataPathText"
+                       FontFamily="Consolas"
+                       FontSize="11"
+                       Foreground="{StaticResource TextDimBrush}"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="0,4,0,0"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Option 2: Portable -->
+      <Border x:Name="PortableCard"
+              Style="{StaticResource OptionCardBorderStyle}"
+              MouseLeftButtonDown="PortableCard_MouseLeftButtonDown">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <RadioButton x:Name="PortableRadio"
+                       GroupName="StorageOption"
+                       VerticalAlignment="Top"
+                       Margin="0,2,0,0"
+                       Checked="OptionRadio_Checked"/>
+          <StackPanel Grid.Column="2">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+              <TextBlock Text="Portable (Next to Executable)"
+                         FontSize="13"
+                         FontWeight="SemiBold"
+                         Foreground="{StaticResource TextHeadingBrush}"/>
+              <Border x:Name="PortableReadOnlyBadge"
+                      Visibility="Collapsed"
+                      Background="#271A06"
+                      BorderBrush="#713F12"
+                      BorderThickness="1"
+                      CornerRadius="4"
+                      Padding="6,1"
+                      Margin="8,0,0,0"
+                      VerticalAlignment="Center">
+                <TextBlock Text="Folder Not Writable"
+                           FontSize="10.5"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource OverrideAccentBrush}"/>
+              </Border>
+            </StackPanel>
+            <TextBlock Text="Stores data beside OLED Shield.exe. Ideal for USB drives or portable setups."
+                       FontSize="12"
+                       Foreground="{StaticResource TextMutedBrush}"
+                       TextWrapping="Wrap"/>
+            <TextBlock x:Name="PortablePathText"
+                       FontFamily="Consolas"
+                       FontSize="11"
+                       Foreground="{StaticResource TextDimBrush}"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="0,4,0,0"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Option 3: Documents -->
+      <Border x:Name="DocumentsCard"
+              Style="{StaticResource OptionCardBorderStyle}"
+              MouseLeftButtonDown="DocumentsCard_MouseLeftButtonDown">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <RadioButton x:Name="DocumentsRadio"
+                       GroupName="StorageOption"
+                       VerticalAlignment="Top"
+                       Margin="0,2,0,0"
+                       Checked="OptionRadio_Checked"/>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Documents"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource TextHeadingBrush}"
+                       Margin="0,0,0,2"/>
+            <TextBlock Text="Visible user folder, easy to browse, back up, or sync with cloud storage."
+                       FontSize="12"
+                       Foreground="{StaticResource TextMutedBrush}"
+                       TextWrapping="Wrap"/>
+            <TextBlock x:Name="DocumentsPathText"
+                       FontFamily="Consolas"
+                       FontSize="11"
+                       Foreground="{StaticResource TextDimBrush}"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="0,4,0,0"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Option 4: Custom Folder -->
+      <Border x:Name="CustomCard"
+              Style="{StaticResource OptionCardBorderStyle}"
+              Margin="0,0,0,12"
+              MouseLeftButtonDown="CustomCard_MouseLeftButtonDown">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <RadioButton x:Name="CustomRadio"
+                       GroupName="StorageOption"
+                       VerticalAlignment="Top"
+                       Margin="0,2,0,0"
+                       Checked="OptionRadio_Checked"/>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Custom Folder"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource TextHeadingBrush}"
+                       Margin="0,0,0,2"/>
+            <TextBlock Text="Choose any writable folder on your system."
+                       FontSize="12"
+                       Foreground="{StaticResource TextMutedBrush}"
+                       Margin="0,0,0,8"/>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <TextBox x:Name="CustomPathTextBox"
+                       Style="{StaticResource DarkTextBox}"
+                       FontSize="12"
+                       Padding="8,5"
+                       GotFocus="CustomPathTextBox_GotFocus"
+                       TextChanged="CustomPathTextBox_TextChanged"/>
+              <Button Grid.Column="2"
+                      Content="Browse..."
+                      Style="{StaticResource DarkButton}"
+                      Padding="12,5"
+                      Click="BrowseButton_Click"/>
+            </Grid>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Active path preview -->
+      <Border Background="{StaticResource SurfaceCanvasBrush}"
+              BorderBrush="{StaticResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="11,8"
+              Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="Active storage path:"
+                     FontSize="11.5"
+                     Foreground="{StaticResource TextMutedBrush}"
+                     Margin="0,0,0,2"/>
+          <TextBlock x:Name="ResolvedPathPreviewText"
+                     FontFamily="Consolas"
+                     FontSize="11.5"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Validation error -->
+      <Border x:Name="ErrorBanner"
+              Visibility="Collapsed"
+              Background="{StaticResource DangerSurfaceBrush}"
+              BorderBrush="{StaticResource DangerBorderBrush}"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="10,7"
+              Margin="0,0,0,12">
+        <TextBlock x:Name="ErrorText"
+                   FontSize="12"
+                   Foreground="{StaticResource DangerBrush}"
+                   TextWrapping="Wrap"/>
+      </Border>
+
+      <!-- Footer -->
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="Exit"
+                Style="{StaticResource DarkButton}"
+                Padding="14,6"
+                Margin="0,0,8,0"
+                IsCancel="True"
+                Click="ExitButton_Click"/>
+        <Button Content="Continue"
+                Style="{StaticResource AccentButton}"
+                Padding="18,6"
+                IsDefault="True"
+                Click="ContinueButton_Click"/>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

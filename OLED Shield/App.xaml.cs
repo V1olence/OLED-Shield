@@ -27,7 +27,19 @@ public partial class App : Application {
 
     base.OnStartup(e);
 
-    _configStore = new JsonConfigStore();
+    var storageResolver = new StorageLocationResolver();
+    if (!storageResolver.TryResolveConfiguredDirectory(out string? dataDirectory) ||
+        string.IsNullOrWhiteSpace(dataDirectory)) {
+      var setupWindow = new StorageLocationWindow(storageResolver);
+      if (setupWindow.ShowDialog() != true || string.IsNullOrWhiteSpace(setupWindow.SelectedDataDirectory)) {
+        Shutdown(0);
+        return;
+      }
+
+      dataDirectory = setupWindow.SelectedDataDirectory;
+    }
+
+    _configStore = new JsonConfigStore(dataDirectory);
     AppConfig config = _configStore.Load();
     _profileRepository = new FolderProfileRepository(_configStore, config);
 
