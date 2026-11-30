@@ -1,4 +1,7 @@
 {
+    "git.scanRepositories": [
+        ".agents"
+    ],
     "editor.rulers": [100],
     "editor.formatOnSave": true,
     "dotnet.formatting.organizeImportsOnFormat": true,
